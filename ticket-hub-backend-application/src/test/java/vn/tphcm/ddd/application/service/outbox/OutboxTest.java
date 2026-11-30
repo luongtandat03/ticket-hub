@@ -3,11 +3,15 @@ package vn.tphcm.ddd.application.service.outbox;
 import com.alibaba.fastjson.JSON;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import vn.tphcm.ddd.application.cronjob.JobLock;
 import vn.tphcm.ddd.application.cronjob.OutboxPublisherJob;
+import vn.tphcm.ddd.application.cronjob.TestJobLocks;
 import vn.tphcm.ddd.application.service.outbox.impl.EmailOutboxHandler;
 import vn.tphcm.ddd.application.service.outbox.impl.PlaceOrderOutboxHandler;
 import vn.tphcm.ddd.domain.model.OutboxEvent;
 import vn.tphcm.ddd.domain.repository.OutboxEventRepository;
+import vn.tphcm.ddd.infrastructure.distributed.redisson.RedisDistributedLocker;
+import vn.tphcm.ddd.infrastructure.distributed.redisson.RedisDistributedService;
 import vn.tphcm.ddd.infrastructure.mq.email.EmailMQMessage;
 import vn.tphcm.ddd.infrastructure.mq.email.KafkaEmailProducer;
 import vn.tphcm.ddd.infrastructure.mq.order.KafkaOrderProducer;
@@ -51,8 +55,8 @@ class OutboxTest {
 
     @Test
     void emailHandler_kafkaFailure_mustPropagateSoEventIsNotMarkedPublished() throws Exception {
-        // Handler hiện nuốt exception; khi đó OutboxPublisherJob vẫn gọi markPublished
-        // và email bị mất. Test này mô tả hành vi đúng: lỗi phải được ném ra ngoài.
+        // Nếu handler nuốt exception, OutboxPublisherJob vẫn gọi markPublished và email bị mất:
+        // lỗi phải được ném ra để lần quét sau gửi lại.
         KafkaEmailProducer producer = mock(KafkaEmailProducer.class);
         doThrow(new RuntimeException("kafka down")).when(producer).sendAndAwaitAck(any());
         EmailOutboxHandler handler = new EmailOutboxHandler(producer);
@@ -98,8 +102,14 @@ class OutboxTest {
 
     // ---------------- OutboxPublisherJob ----------------
 
+    private OutboxPublisherJob job(OutboxEventRepository repo, KafkaOrderProducer producer, PlaceOrderOutboxHandler orders,
+                                   EmailOutboxHandler emails, JobLock lock) {
+        // Spring injects every OutboxHandler bean into the list, the order handler included
+        return new OutboxPublisherJob(List.of(orders, emails), repo, producer, orders, emails, lock);
+    }
+
     private OutboxPublisherJob job(OutboxEventRepository repo, PlaceOrderOutboxHandler orders, EmailOutboxHandler emails) {
-        return new OutboxPublisherJob(repo, mock(KafkaOrderProducer.class), orders, emails);
+        return job(repo, mock(KafkaOrderProducer.class), orders, emails, TestJobLocks.alwaysAcquired());
     }
 
     private static String orderPayload(String token) {
@@ -117,7 +127,7 @@ class OutboxTest {
                 event("1", "PLACE_ORDER", orderPayload("a")), event("2", "PLACE_ORDER", orderPayload("b"))));
         when(producer.sendAsync(any())).thenReturn(CompletableFuture.completedFuture(null));
 
-        new OutboxPublisherJob(repo, producer, orders, emails).publishOrders();
+        job(repo, producer, orders, emails, TestJobLocks.alwaysAcquired()).publishOrders();
 
         // Gửi bất đồng bộ cả lô rồi đánh dấu một lần, không gửi/ghi DB từng event
         verify(producer, times(2)).sendAsync(any());
@@ -135,10 +145,12 @@ class OutboxTest {
         OutboxEvent e = event("1", "SEND_EMAIL", "{}");
         when(repo.findPendingBatch("SEND_EMAIL", 500)).thenReturn(List.of(e));
 
-        job(repo, orders, emails).publishEmails();
+        job(repo, orders, emails).publishEvents();
 
         verify(emails).publish(e);
         verify(repo).markPublished(eq("1"), any(LocalDateTime.class));
+        // orders go out in batches through publishOrders, never row by row here
+        verify(orders, never()).publish(any());
     }
 
     @Test
@@ -167,10 +179,40 @@ class OutboxTest {
         when(producer.sendAsync(argThat(m -> m != null && "good".equals(m.getToken()))))
                 .thenReturn(CompletableFuture.completedFuture(null));
 
-        new OutboxPublisherJob(repo, producer, orders, mock(EmailOutboxHandler.class)).publishOrders();
+        job(repo, producer, orders, mock(EmailOutboxHandler.class), TestJobLocks.alwaysAcquired()).publishOrders();
 
         // Event lỗi giữ trạng thái pending để vòng sau gửi lại
         verify(repo).markPublishedBatch(eq(List.of("2")), any(LocalDateTime.class));
         verify(repo, never()).markPublished(any(), any());
+    }
+
+    @Test
+    void job_anotherInstanceIsPublishing_skipsThisRound() {
+        // Hai instance cùng đọc một lô event pending là gửi trùng lên Kafka
+        OutboxEventRepository repo = mock(OutboxEventRepository.class);
+        KafkaOrderProducer producer = mock(KafkaOrderProducer.class);
+        OutboxPublisherJob job = job(repo, producer, mock(PlaceOrderOutboxHandler.class),
+                mock(EmailOutboxHandler.class), TestJobLocks.heldByAnotherInstance());
+
+        job.publishOrders();
+        job.publishEvents();
+
+        verifyNoInteractions(repo, producer);
+    }
+
+    @Test
+    void job_ordersAndOtherEventsUseSeparateLocks() {
+        // Dùng chung một khóa thì job email/sự kiện khác phải chờ job đơn hàng và ngược lại
+        RedisDistributedService locks = mock(RedisDistributedService.class);
+        when(locks.getRedisDistributedLock(anyString())).thenReturn(mock(RedisDistributedLocker.class));
+        OutboxPublisherJob job = job(mock(OutboxEventRepository.class), mock(KafkaOrderProducer.class),
+                mock(PlaceOrderOutboxHandler.class), mock(EmailOutboxHandler.class), new JobLock(locks));
+
+        job.publishOrders();
+        job.publishEvents();
+
+        ArgumentCaptor<String> keys = ArgumentCaptor.forClass(String.class);
+        verify(locks, times(2)).getRedisDistributedLock(keys.capture());
+        assertNotEquals(keys.getAllValues().get(0), keys.getAllValues().get(1));
     }
 }

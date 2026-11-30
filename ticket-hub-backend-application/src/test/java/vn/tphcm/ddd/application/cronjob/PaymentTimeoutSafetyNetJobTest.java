@@ -15,8 +15,18 @@ class PaymentTimeoutSafetyNetJobTest {
         PaymentAppService service = mock(PaymentAppService.class);
         when(service.reconcileStuckPayment(anyLong(), anyInt())).thenReturn(3);
 
-        new PaymentTimeoutSafetyNetJob(service).reconcile();
+        new PaymentTimeoutSafetyNetJob(service, TestJobLocks.alwaysAcquired()).reconcile();
 
         verify(service).reconcileStuckPayment(16L, 50);
+    }
+
+    @Test
+    void job_anotherInstanceIsReconciling_skipsThisRound() {
+        // Hai instance cùng tra cứu VNPay cho cùng giao dịch là gọi API gấp đôi
+        PaymentAppService service = mock(PaymentAppService.class);
+
+        new PaymentTimeoutSafetyNetJob(service, TestJobLocks.heldByAnotherInstance()).reconcile();
+
+        verifyNoInteractions(service);
     }
 }

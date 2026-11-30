@@ -33,9 +33,15 @@ public class OrderTimeoutSafetyNetJob {
 
     private final OrderDeductionDomainService orderDeductionDomainService;
     private final TicketOrderAppService ticketOrderAppService;
+    private final JobLock jobLock;
+
 
     @Scheduled(fixedDelay = 60_000, initialDelay = 60_000)
     public void cancelStalePendingOrders() {
+        jobLock.runExclusively("ORDER-TIMEOUT-SAFETY", this::cancelStalePendingOrdersNow);
+    }
+
+    private void cancelStalePendingOrdersNow() {
         LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
 
         LocalDateTime createdBefore = now.minusMinutes(OrderCancelSchedule.PAYMENT_TIMEOUT_MINUTES + GRACE_MINUTES);

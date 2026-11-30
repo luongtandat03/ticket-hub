@@ -40,7 +40,7 @@ uml/
 
 ### File env ###
 .env
-.env.jenkins
+.env_jenkins
 
 ### Folder benchmark ###
 benchmark/
@@ -49,3 +49,5 @@ benchmark/
 
 environment/data/
 environment/grafana-storage
+
+deploy/

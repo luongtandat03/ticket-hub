@@ -45,5 +45,4 @@ public interface RedisInfrastructureService {
     void setOTP(String key, String otp);
 
     String getString(String key);
-
 }

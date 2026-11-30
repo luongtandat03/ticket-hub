@@ -20,16 +20,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.tphcm.ddd.application.dto.PageResponse;
-import vn.tphcm.ddd.application.dto.response.PlaceOrderResponse;
-import vn.tphcm.ddd.application.dto.response.TicketOrderResponse;
+import vn.tphcm.ddd.application.dto.response.*;
+import vn.tphcm.ddd.application.exception.InvalidInputException;
 import vn.tphcm.ddd.application.schedule.OrderCancelSchedule;
+import vn.tphcm.ddd.application.service.authentication.TokenAppService;
 import vn.tphcm.ddd.application.service.order.TicketOrderAppService;
 import vn.tphcm.ddd.application.service.order.cache.StockOrderCacheService;
+import vn.tphcm.ddd.application.service.ticket.TicketDetailAppService;
 import vn.tphcm.ddd.domain.model.PaymentTransaction;
+import vn.tphcm.ddd.domain.model.Ticket;
 import vn.tphcm.ddd.domain.model.TicketOrder;
 import vn.tphcm.ddd.domain.model.User;
 import vn.tphcm.ddd.domain.service.OrderDeductionDomainService;
 import vn.tphcm.ddd.domain.service.PaymentTransactionDomainService;
+import vn.tphcm.ddd.domain.service.ShowSeatDomainService;
+import vn.tphcm.ddd.domain.service.TicketDomainService;
 import vn.tphcm.ddd.domain.service.TicketOrderDomainService;
 import vn.tphcm.ddd.infrastructure.distributed.redisson.RedisDistributedLocker;
 import vn.tphcm.ddd.infrastructure.distributed.redisson.RedisDistributedService;
@@ -38,11 +43,13 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
-import java.util.Collections;
-import java.util.List;
+import java.time.format.DateTimeParseException;
+import java.util.*;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 @Service
 @Slf4j(topic = "TICKET-ORDER-APP-SERVICE")
@@ -50,11 +57,15 @@ import java.util.concurrent.TimeUnit;
 public class TicketOrderAppServiceImpl implements TicketOrderAppService {
     private final StockOrderCacheService stockOrderCacheService;
     private final TicketOrderDomainService ticketOrderDomainService;
+    private final TicketDomainService ticketDomainService;
     private final OrderDeductionDomainService orderDeductionDomainService;
     private final OrderCancelSchedule orderCancelScheduleService;
     private final PaymentTransactionDomainService paymentTransactionDomainService;
     private final TransactionTemplate transactionTemplate;
     private final RedisDistributedService redisDistributedService;
+    private final TokenAppService tokenAppService;
+    private final ShowSeatDomainService showSeatDomainService;
+    private final TicketDetailAppService ticketDetailAppService;
 
     private static final String TERMINAL = "OKS-SGN";
 
@@ -64,10 +75,17 @@ public class TicketOrderAppServiceImpl implements TicketOrderAppService {
     private static final String PRICE_NOT_FOUND = "PRICE_NOT_FOUND";
     private static final String ERROR = "SERVER_ERROR";
     private static final long PAYMENT_GATEWAY_TIMEOUT_MINUTES = 15;
+    private static final int MONTHS = 12;
+    private static final DateTimeFormatter YEAR_MONTH = DateTimeFormatter.ofPattern("yyyyMM");
+    private static final int TOP_CONCERTS = 5;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean decreaseStockCAS(String ticketId, int quantity) {
+        if (quantity < 1) {
+            return false;
+        }
+
         try {
             int oldStockAvailable = stockOrderCacheService.decreaseStockCacheByLUA(ticketId, quantity);
 
@@ -77,7 +95,8 @@ public class TicketOrderAppServiceImpl implements TicketOrderAppService {
             }
             log.info("oldStockAvailable is {}", oldStockAvailable);
 
-            boolean isDecreaseStockSuccess = ticketOrderDomainService.decreaseStockCAS(ticketId, oldStockAvailable, quantity);
+            boolean isDecreaseStockSuccess = ticketOrderDomainService.decreaseStockCAS(ticketId, oldStockAvailable,
+                    quantity);
 
             if (isDecreaseStockSuccess) {
                 LocalDateTime now = LocalDateTime.now(ZoneId.systemDefault());
@@ -126,28 +145,12 @@ public class TicketOrderAppServiceImpl implements TicketOrderAppService {
         return Collections.emptyList();
     }
 
-
     @Override
     public TicketOrderResponse findByOrderNumber(String orderNumber) {
         String yearMonth = extractYearMonthFromOrderNumber(orderNumber);
         Object[] result = orderDeductionDomainService.findByOrderNumber(yearMonth, orderNumber);
-        if (result != null) {
-            return new TicketOrderResponse(
-                    (String) result[0],
-                    (String) result[1],
-                    (String) result[2],
-                    (String) result[3],
-                    (int) result[4],
-                    (int) result[5],
-                    (BigDecimal) result[6],
-                    (String) result[7],
-                    ((Timestamp) result[8]).toLocalDateTime(),
-                    (String) result[9],
-                    ((Timestamp) result[10]).toLocalDateTime(),
-                    ((Timestamp) result[11]).toLocalDateTime()
-            );
-        }
-        return null;
+
+        return result != null ? toResponse(result) : null;
     }
 
     @Override
@@ -228,7 +231,8 @@ public class TicketOrderAppServiceImpl implements TicketOrderAppService {
         }
 
         String yearMonth = extractYearMonthFromOrderNumber(response.getOrderNumber());
-        boolean isUpdated = orderDeductionDomainService.compareAndSetOrderStatus(yearMonth, response.getOrderNumber(), 0, 2);
+        boolean isUpdated = orderDeductionDomainService.compareAndSetOrderStatus(yearMonth, response.getOrderNumber(),
+                0, 2);
 
         if (!isUpdated) {
             log.error("Failed to update order status: {}", response.getOrderNumber());
@@ -236,6 +240,8 @@ public class TicketOrderAppServiceImpl implements TicketOrderAppService {
         }
 
         restoreStockTicketOrder(response.getTicketId(), response.getQuantity());
+
+        showSeatDomainService.releaseOrder(response.getOrderNumber());
 
         log.info("Cancel Order Successfully: {}", response.getOrderNumber());
 
@@ -256,9 +262,9 @@ public class TicketOrderAppServiceImpl implements TicketOrderAppService {
     }
 
     @Override
-//    @Transactional(rollbackFor = Exception.class)
+    // @Transactional(rollbackFor = Exception.class)
     public PlaceOrderResponse placeOrderCAS(String ticketId, int quantity) {
-//        boolean isRedisDecremented = false;
+        // boolean isRedisDecremented = false;
 
         int redisResult = stockOrderCacheService.decreaseStockCache(ticketId, quantity);
 
@@ -276,19 +282,21 @@ public class TicketOrderAppServiceImpl implements TicketOrderAppService {
             return PlaceOrderResponse.fail(OUT_STOCK_TICKET, "Out stock, please try again later");
         }
 
-
         String orderNumber;
         String nTable;
 
         try {
-//            isRedisDecremented = true;
+            // isRedisDecremented = true;
 
-//            boolean isDecreaseStockSuccess = ticketOrderDomainService.decreaseStock(ticketId, quantity);
-//            if (!isDecreaseStockSuccess) {
-//                stockOrderCacheService.increaseStockCacheByLUA(ticketId, quantity);
-//                log.warn("placeOrderCAS: price not found for ticketId = {}, rollback redis", ticketId);
-//                return PlaceOrderResponse.fail(STOCK_CONFLICT, "Booking unsuccessful, please try again later");
-//            }
+            // boolean isDecreaseStockSuccess =
+            // ticketOrderDomainService.decreaseStock(ticketId, quantity);
+            // if (!isDecreaseStockSuccess) {
+            // stockOrderCacheService.increaseStockCacheByLUA(ticketId, quantity);
+            // log.warn("placeOrderCAS: price not found for ticketId = {}, rollback redis",
+            // ticketId);
+            // return PlaceOrderResponse.fail(STOCK_CONFLICT, "Booking unsuccessful, please
+            // try again later");
+            // }
 
             long unitPrice = stockOrderCacheService.getEffectivePrice(ticketId);
 
@@ -372,31 +380,32 @@ public class TicketOrderAppServiceImpl implements TicketOrderAppService {
 
             if (paymentTransaction != null && Integer.valueOf(1).equals(paymentTransaction.getPaymentStatus())) {
                 orderCancelScheduleService.scheduleAt(new OrderCancelSchedule.TimeoutPayload(
-                                orderNumber,
-                                extractYearMonthFromOrderNumber(orderNumber),
-                                response.getTicketId(),
-                                response.getQuantity()),
-                        System.currentTimeMillis() + 5 * 60_000L
-                );
+                        orderNumber,
+                        extractYearMonthFromOrderNumber(orderNumber),
+                        response.getTicketId(),
+                        response.getQuantity()),
+                        System.currentTimeMillis() + 5 * 60_000L);
                 log.info("[ORDER-TIMEOUT] order {} has an unresolved payment, postpone cancel", orderNumber);
                 return false;
             }
 
-//            if (isPaymentStillOpen(paymentTransaction)) {
-//                long retryAt = paymentTransaction.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-//                        + (PAYMENT_GATEWAY_TIMEOUT_MINUTES + 1) * 60000L;
-//
-//                orderCancelScheduleService.scheduleAt(
-//                        new OrderCancelSchedule.TimeoutPayload(orderNumber,
-//                                extractYearMonthFromOrderNumber(orderNumber),
-//                                response.getTicketId(),
-//                                response.getQuantity()), retryAt
-//                );
-//
-//                log.info("[ORDER-TIMEOUT] order {} has an open payment, postpone cancel", orderNumber);
-//
-//                return false;
-//            }
+            // if (isPaymentStillOpen(paymentTransaction)) {
+            // long retryAt =
+            // paymentTransaction.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            // + (PAYMENT_GATEWAY_TIMEOUT_MINUTES + 1) * 60000L;
+            //
+            // orderCancelScheduleService.scheduleAt(
+            // new OrderCancelSchedule.TimeoutPayload(orderNumber,
+            // extractYearMonthFromOrderNumber(orderNumber),
+            // response.getTicketId(),
+            // response.getQuantity()), retryAt
+            // );
+            //
+            // log.info("[ORDER-TIMEOUT] order {} has an open payment, postpone cancel",
+            // orderNumber);
+            //
+            // return false;
+            // }
 
             boolean isCancelled = handleCancelOrderWithoutUserId(response);
 
@@ -414,9 +423,119 @@ public class TicketOrderAppServiceImpl implements TicketOrderAppService {
 
     @Override
     public boolean markOrderPaid(String orderNumber) {
-        return orderDeductionDomainService.compareAndSetOrderStatus(extractYearMonthFromOrderNumber(orderNumber), orderNumber, 0, 1);
+        boolean paid = orderDeductionDomainService.compareAndSetOrderStatus(
+                extractYearMonthFromOrderNumber(orderNumber),
+                orderNumber, 0, 1);
+        if (paid) {
+            showSeatDomainService.markSold(orderNumber);
+        }
+        return paid;
     }
 
+    @Override
+    public List<TicketOrderResponse> findTicketByCustomer(String jwt, String yearMonth) {
+        String userId = tokenAppService.validateAndGetUserId(jwt, 1);
+
+        List<Object[]> results = orderDeductionDomainService.findTicketByCustomer(yearMonth, userId);
+
+        if (results == null || results.isEmpty()) {
+            return Collections.emptyList();
+        }
+        return getTicketOrderResponses(results);
+    }
+
+    @Override
+    public String seatLabels(String orderNumber) {
+        return showSeatDomainService.findByOrderNumber(orderNumber).stream()
+                .map(seat -> seat.getSection() + " " + seat.getRowLabel() + seat.getSeatNumber())
+                .collect(Collectors.joining());
+    }
+
+    @Override
+    public List<MyOrderResponse> findMyOrders(String jwt) {
+        YearMonth month = YearMonth.now();
+        List<TicketOrderResponse> orders = new ArrayList<>();
+        for (int i = 0; i < MONTHS; i++) {
+            orders.addAll(findTicketByCustomer(jwt, month.minusMonths(i).format(YEAR_MONTH)));
+        }
+
+        return orders.stream()
+                .sorted(Comparator.comparing(TicketOrderResponse::getCreatedAt).reversed())
+                .map(this::toMyOrder)
+                .toList();
+    }
+
+    @Override
+    public OrderStatsResponse monthStats(String yearMonth) {
+        YearMonth month;
+        try {
+            month = YearMonth.parse(yearMonth, YEAR_MONTH);
+        } catch (DateTimeParseException | NullPointerException e) {
+            throw new InvalidInputException("Invalid month, expected yyyyMM");
+        }
+
+        BigDecimal[] dayRevenue = new BigDecimal[month.lengthOfMonth()];
+        long[] dayTickets = new long[month.lengthOfMonth()];
+        Arrays.fill(dayRevenue, BigDecimal.ZERO);
+        long[] ordersByStatus = new long[3];
+        Map<String, OrderStatsResponse.Concert> byTicketClass = new HashMap<>();
+
+        for (Object[] row : orderDeductionDomainService.findDailyStats(yearMonth)) {
+            int day = ((Number) row[0]).intValue();
+            int status = ((Number) row[1]).intValue();
+            long tickets = ((Number) row[4]).longValue();
+            BigDecimal amount = row[5] == null ? BigDecimal.ZERO : new BigDecimal(row[5].toString());
+
+            if (status >= 0 && status < ordersByStatus.length) {
+                ordersByStatus[status] += ((Number) row[3]).longValue();
+            }
+            if (status != 1 || day < 1 || day > dayRevenue.length) {
+                continue;
+            }
+
+            dayRevenue[day - 1] = dayRevenue[day - 1].add(amount);
+            dayTickets[day - 1] += tickets;
+            byTicketClass.merge((String) row[2], new OrderStatsResponse.Concert((String) row[2], null, amount, tickets),
+                    OrderStatsResponse.Concert::plus);
+        }
+
+        List<OrderStatsResponse.Day> days = new ArrayList<>();
+        for (int i = 0; i < dayRevenue.length; i++) {
+            days.add(new OrderStatsResponse.Day(month.atDay(i + 1), dayRevenue[i], dayTickets[i]));
+        }
+
+        return OrderStatsResponse.builder()
+                .month(yearMonth)
+                .revenue(Arrays.stream(dayRevenue).reduce(BigDecimal.ZERO, BigDecimal::add))
+                .ticketsSold(Arrays.stream(dayTickets).sum())
+                .paidOrders(ordersByStatus[1])
+                .pendingOrders(ordersByStatus[0])
+                .cancelledOrders(ordersByStatus[2])
+                .days(days)
+                .concerts(topConcerts(byTicketClass.values()))
+                .build();
+    }
+
+    private List<OrderStatsResponse.Concert> topConcerts(Collection<OrderStatsResponse.Concert> ticketClasses) {
+        Map<String, OrderStatsResponse.Concert> byConcert = new HashMap<>();
+        for (OrderStatsResponse.Concert sales : ticketClasses) {
+            TicketDetailResponse ticketClass = ticketDetailAppService.getTicketDetail(sales.ticketId(), null);
+            String concertId = ticketClass == null ? sales.ticketId() : ticketClass.getActivityId();
+            byConcert.merge(concertId,
+                    new OrderStatsResponse.Concert(concertId, null, sales.revenue(), sales.tickets()),
+                    OrderStatsResponse.Concert::plus);
+        }
+
+        return byConcert.values().stream()
+                .sorted(Comparator.comparing(OrderStatsResponse.Concert::revenue).reversed())
+                .limit(TOP_CONCERTS)
+                .map(concert -> {
+                    Ticket event = ticketDomainService.getTicketById(concert.ticketId());
+                    return new OrderStatsResponse.Concert(concert.ticketId(),
+                            event == null ? "Unknown concert" : event.getName(), concert.revenue(), concert.tickets());
+                })
+                .toList();
+    }
 
     private String genOrderNumber(String userId) {
         return TERMINAL + "-" + System.currentTimeMillis() + "-" + userId.replace("-", "");
@@ -440,8 +559,8 @@ public class TicketOrderAppServiceImpl implements TicketOrderAppService {
         }
     }
 
-    private List<TicketOrderResponse> getTicketOrderResponses(List<Object[]> results) {
-        return results.stream().map(row -> new TicketOrderResponse(
+    private TicketOrderResponse toResponse(Object[] row) {
+        return new TicketOrderResponse(
                 (String) row[0],
                 (String) row[1],
                 (String) row[2],
@@ -452,9 +571,12 @@ public class TicketOrderAppServiceImpl implements TicketOrderAppService {
                 (String) row[7],
                 ((Timestamp) row[8]).toLocalDateTime(),
                 (String) row[9],
-                ((Timestamp) row[10]).toLocalDateTime(),
-                ((Timestamp) row[11]).toLocalDateTime()
-        )).toList();
+                ((Timestamp) row[11]).toLocalDateTime(),
+                ((Timestamp) row[10]).toLocalDateTime());
+    }
+
+    private List<TicketOrderResponse> getTicketOrderResponses(List<Object[]> results) {
+        return results.stream().map(this::toResponse).toList();
     }
 
     private boolean handleTicketOrder(TicketOrderResponse ticketOrderResponse, String userId) {
@@ -463,7 +585,8 @@ public class TicketOrderAppServiceImpl implements TicketOrderAppService {
             return false;
         }
 
-        if (isPaymentStillOpen(paymentTransactionDomainService.findByOrderNumber(ticketOrderResponse.getOrderNumber()))) {
+        if (isPaymentStillOpen(
+                paymentTransactionDomainService.findByOrderNumber(ticketOrderResponse.getOrderNumber()))) {
             log.info("Order {} has an open payment, cannot cancel", ticketOrderResponse.getOrderNumber());
             return false;
         }
@@ -503,9 +626,27 @@ public class TicketOrderAppServiceImpl implements TicketOrderAppService {
                 && transaction.getPaymentStatus() == 1
                 && transaction.getCreatedAt() != null
                 && transaction.getCreatedAt().isAfter(
-                LocalDateTime.now(ZoneId.systemDefault()).minusMinutes(PAYMENT_GATEWAY_TIMEOUT_MINUTES)
-        );
+                        LocalDateTime.now(ZoneId.systemDefault()).minusMinutes(PAYMENT_GATEWAY_TIMEOUT_MINUTES));
     }
 
-
+    private MyOrderResponse toMyOrder(TicketOrderResponse order) {
+        TicketDetailResponse ticketClass = ticketDetailAppService.getTicketDetail(order.getTicketId(), null);
+        Ticket event = ticketClass == null ? null : ticketDomainService.getTicketById(ticketClass.getActivityId());
+        return MyOrderResponse.builder()
+                .orderNumber(order.getOrderNumber())
+                .status(order.getOrderStatus())
+                .quantity(order.getQuantity())
+                .totalAmount(order.getTotalAmount())
+                .orderDate(order.getOrderDate())
+                .expiresAt(order.getExpiresAt())
+                .ticketId(event == null ? null : event.getId())
+                .eventName(event == null ? null : event.getName())
+                .artist(event == null ? null : event.getArtist())
+                .city(event == null ? null : event.getCity())
+                .imageUrl(event == null ? null : event.getImageUrl())
+                .eventStart(event == null ? null : event.getStartTime())
+                .ticketClass(ticketClass == null ? null : ticketClass.getName())
+                .seats(seatLabels(order.getOrderNumber()))
+                .build();
+    }
 }

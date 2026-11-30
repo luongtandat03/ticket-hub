@@ -11,12 +11,13 @@ import vn.tphcm.ddd.domain.service.TicketDomainService;
 import vn.tphcm.ddd.infrastructure.cache.redis.RedisInfrastructureService;
 import vn.tphcm.ddd.infrastructure.distributed.redisson.RedisDistributedLocker;
 import vn.tphcm.ddd.infrastructure.distributed.redisson.RedisDistributedService;
+import vn.tphcm.ddd.infrastructure.mq.KafkaEventProducer;
 
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -29,7 +30,8 @@ class TicketAppCacheServiceTest {
     private final RedisDistributedLocker locker = mock(RedisDistributedLocker.class);
     private final TicketDomainService domain = mock(TicketDomainService.class);
     private final TicketMapper mapper = mock(TicketMapper.class);
-    private final TicketAppCacheService service = new TicketAppCacheService(redis, lockService, domain, mapper);
+    private final KafkaEventProducer kafka = mock(KafkaEventProducer.class);
+    private final TicketAppCacheService service = new TicketAppCacheService(redis, lockService, domain, kafka, mapper);
 
     @BeforeEach
     void setUp() throws Exception {
@@ -42,8 +44,8 @@ class TicketAppCacheServiceTest {
     }
 
     @Test
-    void nullStatus_returnsEmptyList() {
-        assertTrue(service.getTicketsByStatus(null, null).isEmpty());
+    void nullStatus_returnsNull() {
+        assertNull(service.getTicketsByStatus(null, null));
         verifyNoInteractions(redis, domain);
     }
 
@@ -54,16 +56,16 @@ class TicketAppCacheServiceTest {
         when(domain.findByStatus(101)).thenReturn(List.of(ticket));
         when(mapper.toResponse(ticket)).thenReturn(response);
 
-        List<TicketResponse> result = service.getTicketsByStatus(101, null);
+        TicketListResponse result = service.getTicketsByStatus(101, null);
 
-        assertEquals(List.of(response), result);
+        assertEquals(List.of(response), result.getTicketList());
         verify(redis).setObject(eq(key(101)), any(TicketListResponse.class));
         verify(locker).unlock();
     }
 
     @Test
     void secondCall_isServedFromLocalCache() {
-        when(domain.findByStatus(102)).thenReturn(List.of());
+        when(domain.findByStatus(102)).thenReturn(List.of(new Ticket()));
 
         service.getTicketsByStatus(102, null);
         service.getTicketsByStatus(102, null);
@@ -76,23 +78,23 @@ class TicketAppCacheServiceTest {
         TicketListResponse cached = new TicketListResponse(List.of(new TicketResponse()), 100L);
         when(redis.getObject(key(103), TicketListResponse.class)).thenReturn(cached);
 
-        assertEquals(1, service.getTicketsByStatus(103, null).size());
+        assertEquals(1, service.getTicketsByStatus(103, null).getTicketList().size());
         verifyNoInteractions(domain);
     }
 
     @Test
-    void emptyResult_isCachedToo() {
+    void emptyResult_returnsNull() {
         when(domain.findByStatus(104)).thenReturn(null);
 
-        assertTrue(service.getTicketsByStatus(104, null).isEmpty());
-        verify(redis).setObject(eq(key(104)), any(TicketListResponse.class));
+        assertNull(service.getTicketsByStatus(104, null));
+        verify(redis).setObject(eq(key(104)), isNull());
     }
 
     @Test
     void lockBusy_fallsBackToRedisWithoutQueryingDatabase() throws Exception {
         when(locker.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(false);
 
-        assertTrue(service.getTicketsByStatus(105, null).isEmpty());
+        assertNull(service.getTicketsByStatus(105, null));
         verifyNoInteractions(domain);
     }
 
@@ -113,12 +115,12 @@ class TicketAppCacheServiceTest {
         TicketListResponse cached = new TicketListResponse(List.of(new TicketResponse()), 100L);
         when(redis.getObject(key(107), TicketListResponse.class)).thenReturn(cached);
 
-        assertEquals(1, service.getTicketsByStatus(107, 100L).size());
+        assertEquals(1, service.getTicketsByStatus(107, 100L).getTicketList().size());
     }
 
     @Test
     void evict_clearsLocalAndRedis() {
-        when(domain.findByStatus(108)).thenReturn(List.of());
+        when(domain.findByStatus(108)).thenReturn(List.of(new Ticket()));
         service.getTicketsByStatus(108, null);
 
         service.evictTicketsByStatus(108);

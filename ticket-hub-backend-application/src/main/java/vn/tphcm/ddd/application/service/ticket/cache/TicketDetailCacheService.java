@@ -15,6 +15,7 @@ import com.google.common.cache.CacheBuilder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import vn.tphcm.ddd.application.dto.response.TicketDetailListResponse;
 import vn.tphcm.ddd.application.dto.response.TicketDetailResponse;
 import vn.tphcm.ddd.application.mapper.TicketDetailMapper;
 import vn.tphcm.ddd.domain.model.TicketDetail;
@@ -24,6 +25,7 @@ import vn.tphcm.ddd.infrastructure.distributed.redisson.RedisDistributedLocker;
 import vn.tphcm.ddd.infrastructure.distributed.redisson.RedisDistributedService;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 @Service
@@ -42,7 +44,13 @@ public class TicketDetailCacheService {
     private static final Cache<String, TicketDetailResponse> ticketDetailLocalCache = CacheBuilder.newBuilder()
             .initialCapacity(ITEM_LOCAL_CACHE)
             .concurrencyLevel(THREAD_LOCAL_CACHE)
-            .expireAfterAccess(LOCAL_CACHE_TTL)
+            .expireAfterWrite(LOCAL_CACHE_TTL)
+            .build();
+
+    private static final Cache<String, TicketDetailListResponse> listTicketDetailLocalCache = CacheBuilder.newBuilder()
+            .initialCapacity(ITEM_LOCAL_CACHE)
+            .concurrencyLevel(THREAD_LOCAL_CACHE)
+            .expireAfterWrite(LOCAL_CACHE_TTL)
             .build();
 
     /**
@@ -69,6 +77,83 @@ public class TicketDetailCacheService {
         }
 
         return getTicketDetailCache(id);
+    }
+
+    public TicketDetailListResponse getTicketDetails(String ticketId, Long version) {
+        TicketDetailListResponse listTicketDetailResponse = getListTicketDetailLocalCache(ticketId);
+
+        if (listTicketDetailResponse != null) {
+            log.info("listTicketDetailResponse found for id {} and version {}", ticketId, version);
+
+            if (version == null) {
+                log.debug("01.Get List Ticket from local cache for versionLocal {} ", listTicketDetailResponse.getVersion());
+                return listTicketDetailResponse;
+            }
+
+            if (version.equals(listTicketDetailResponse.getVersion()) || version < listTicketDetailResponse.getVersion()) {
+                log.info("02.Get List Ticket from local cache for versionUser {} and versionLocal {} ", version, listTicketDetailResponse.getVersion());
+                return listTicketDetailResponse;
+            }
+
+            log.info("03. Get List Ticket from database for versionUser {} and versionLocal {}", version, listTicketDetailResponse.getVersion());
+            return getTicketDatabase(ticketId, version);
+        }
+
+        return getTicketCache(ticketId);
+    }
+
+    private TicketDetailListResponse getTicketCache(String ticketId) {
+        TicketDetailListResponse ticketDetailListResponse = redisInfrastructureService.getObject(genEventItemKey(ticketId), TicketDetailListResponse.class);
+
+        if (ticketDetailListResponse != null) {
+            log.info("Ticket Detail found for id {}", ticketId);
+            listTicketDetailLocalCache.put(genEventItemKey(ticketId), ticketDetailListResponse);
+            return ticketDetailListResponse;
+        }
+
+        log.info("Get Ticket from database");
+        return getTicketDatabase(ticketId, null);
+    }
+
+    private TicketDetailListResponse getTicketDatabase(String ticketId, Long version) {
+        RedisDistributedLocker locker = redisDistributedService.getRedisDistributedLock(genEventItemKeyLock(ticketId));
+
+        String key = genEventItemKey(ticketId);
+        try {
+            boolean isLock = locker.tryLock(1, 5, TimeUnit.SECONDS);
+
+            if (!isLock) {
+                return null;
+            }
+
+            TicketDetailListResponse response = redisInfrastructureService.getObject(key, TicketDetailListResponse.class);
+
+            if (response != null && (version == null || response.getVersion() >= version)) {
+                return response;
+            }
+
+            List<TicketDetail> tickets = ticketDetailDomainService.getTicketDefaultByActivity(ticketId);
+
+            if (tickets == null || tickets.isEmpty()) {
+                redisInfrastructureService.setObject(key, null);
+                return null;
+            }
+
+            List<TicketDetailResponse> ticketDetailResponses = tickets.stream()
+                    .map(ticketDetailMapper::toDto)
+                    .toList();
+
+            TicketDetailListResponse responses = new TicketDetailListResponse(ticketDetailResponses, System.currentTimeMillis());
+            redisInfrastructureService.setObject(key, responses);
+            listTicketDetailLocalCache.put(key, responses);
+
+            return responses;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalArgumentException("Interrupted while waiting for lock", e);
+        } finally {
+            locker.unlock();
+        }
     }
 
     /**
@@ -122,8 +207,9 @@ public class TicketDetailCacheService {
 
             return ticketDetailResponse;
 
-        } catch (Exception e) {
-            throw new RuntimeException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalArgumentException("Interrupted while waiting for lock", e);
         } finally {
             locker.unlock();
         }
@@ -140,6 +226,15 @@ public class TicketDetailCacheService {
 //        log.info("Implement get Ticket in Redis for id {}", id);
         try {
             return ticketDetailLocalCache.getIfPresent(genEventItemKey(id));
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private TicketDetailListResponse getListTicketDetailLocalCache(String id) {
+//        log.info("Implement get List Ticket in Redis for id {}", id);
+        try {
+            return listTicketDetailLocalCache.getIfPresent(genEventItemKey(id));
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

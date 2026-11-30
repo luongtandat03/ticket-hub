@@ -34,8 +34,8 @@ public class KafkaEmailConsumer {
             concurrency = "5"
     )
     public void processEmail(EmailMQMessage message) {
+        String token = message.getToken();
         try {
-            String token = message.getToken();
             boolean isNew = idempotencyKeyRepository.tryInsert(token, LocalDateTime.now(ZoneId.systemDefault()).plusHours(24));
 
             if (!isNew) {
@@ -44,8 +44,9 @@ public class KafkaEmailConsumer {
             }
 
             emailSenderUtil.sendTextEmail(message);
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             log.error("Send email failed messageId={}", message.getMessageId(), e);
+            idempotencyKeyRepository.delete(token);
             throw e;
         }
     }

@@ -6,6 +6,7 @@
 
 package vn.tphcm.ddd.application.service.ticket;
 
+import vn.tphcm.ddd.application.dto.response.TicketDetailListResponse;
 import vn.tphcm.ddd.application.dto.response.TicketDetailResponse;
 
 /*
@@ -16,4 +17,6 @@ import vn.tphcm.ddd.application.dto.response.TicketDetailResponse;
 public interface TicketDetailAppService {
     TicketDetailResponse getTicketDetail(String detailId, Long version);
     boolean orderTicketByUser(String ticketId);
+
+    TicketDetailListResponse getAllTicketDetail(String ticketId, Long version);
 }

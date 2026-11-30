@@ -32,6 +32,8 @@ public class PaymentTransaction extends AbstractEntity<String> {
 
     private BigDecimal amount;
 
+    private String discountCode;
+
     private String paymentMethod;
 
     private Integer paymentStatus;

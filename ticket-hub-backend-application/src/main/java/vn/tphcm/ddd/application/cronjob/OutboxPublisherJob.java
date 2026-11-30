@@ -20,7 +20,6 @@ import vn.tphcm.ddd.application.service.outbox.impl.EmailOutboxHandler;
 import vn.tphcm.ddd.application.service.outbox.impl.PlaceOrderOutboxHandler;
 import vn.tphcm.ddd.domain.model.OutboxEvent;
 import vn.tphcm.ddd.domain.repository.OutboxEventRepository;
-import vn.tphcm.ddd.infrastructure.mq.email.KafkaEmailProducer;
 import vn.tphcm.ddd.infrastructure.mq.order.KafkaOrderProducer;
 import vn.tphcm.ddd.infrastructure.mq.order.PlaceOrderMQMessage;
 
@@ -36,25 +35,40 @@ import java.util.concurrent.CompletableFuture;
 public class OutboxPublisherJob {
     private static final int BATCH_SIZE = 500;
 
+    private final List<OutboxHandler> handlers;
+
     private final OutboxEventRepository outboxEventRepository;
     private final KafkaOrderProducer kafkaOrderProducer;
     private final PlaceOrderOutboxHandler placeOrderOutboxHandler;
     private final EmailOutboxHandler emailOutboxHandler;
+    private final JobLock jobLock;
 
     /**
      * // FixedRate: Run sau mỗi giây bất kể lần trước xong hay không
      * // FixedDelay: Sau khi lần trước xong, đợi 1s sau rồi
      */
 
-    @Scheduled(fixedRate = 1000)
+    @Scheduled(fixedDelay = 60_000)
     public void publishOrders() {
-        publishBatch(placeOrderOutboxHandler);
+        jobLock.runExclusively("OUTBOX:ORDER:", () -> {
+            publishBatch(placeOrderOutboxHandler);
+        });
+    }
+    //
+    // @Scheduled(fixedDelay = 60_000)
+    // public void publishEmails() {
+    // jobLock.runExclusively("OUTBOX:EMAIL:", () -> {
+    // publishRowByRow(emailOutboxHandler);
+    // });
+    // }
+
+    @Scheduled(fixedRate = 60_000)
+    public void publishEvents() {
+        jobLock.runExclusively("OUTBOX:EVENT:", () -> handlers.stream()
+                .filter(handler -> handler != placeOrderOutboxHandler)
+                .forEach(this::publishRowByRow));
     }
 
-    @Scheduled(fixedDelay = 1000)
-    public void publishEmails() {
-        publishRowByRow(emailOutboxHandler);
-    }
     /**
      * Row-by-row
      * <p>
@@ -84,7 +98,8 @@ public class OutboxPublisherJob {
 
     /**
      * Batch
-     * Send all messages asynchronously, collect results, and perform a single bulk update.
+     * Send all messages asynchronously, collect results, and perform a single bulk
+     * update.
      * + Fewer DB round trip
      * + Higher Throughout
      * - Failure window
@@ -93,7 +108,8 @@ public class OutboxPublisherJob {
     private void publishBatch(OutboxHandler handler) {
         List<OutboxEvent> events = outboxEventRepository.findPendingBatch(handler.eventType(), BATCH_SIZE);
 
-        if (events.isEmpty()) return;
+        if (events.isEmpty())
+            return;
 
         log.debug("publishBatch events size: {}", events.size());
 

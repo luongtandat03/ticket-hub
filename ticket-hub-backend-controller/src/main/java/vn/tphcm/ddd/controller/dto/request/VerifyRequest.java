@@ -10,10 +10,13 @@ package vn.tphcm.ddd.controller.dto.request;
  * @date: 9/23/2026
  */
 
+import jakarta.validation.constraints.Email;
 import lombok.Getter;
 
 @Getter
 public class VerifyRequest {
+    @Email
     private String email;
+
     private String code;
 }

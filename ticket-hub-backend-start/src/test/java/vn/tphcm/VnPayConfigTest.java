@@ -23,9 +23,13 @@ class VnPayConfigTest {
     @Test
     void returnUrl_hasHttpSchemeSoVnPayCanRedirectBack() throws Exception {
         String returnUrl = String.valueOf(vnp().get("returnUrl"));
+        // the host now comes from FRONTEND_URL, so the scheme is checked on that variable when it is set
+        String frontend = System.getenv("FRONTEND_URL");
+        String resolved = frontend == null ? returnUrl : returnUrl.replace("${FRONTEND_URL}", frontend);
 
-        assertTrue(returnUrl.startsWith("http://") || returnUrl.startsWith("https://"),
-                "Thiếu http:// thì VNPay hiện trang lỗi sau khi thanh toán: " + returnUrl);
+        assertTrue(resolved.startsWith("http://") || resolved.startsWith("https://")
+                        || (frontend == null && resolved.startsWith("${FRONTEND_URL}")),
+                "Thiếu http:// thì VNPay hiện trang lỗi sau khi thanh toán: " + resolved);
         assertTrue(returnUrl.endsWith("/payment/callback"), returnUrl);
     }
 

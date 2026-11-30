@@ -16,6 +16,7 @@ import vn.tphcm.ddd.domain.model.TicketDetail;
 import vn.tphcm.ddd.domain.repository.TicketDetailRepository;
 import vn.tphcm.ddd.infrastructure.persistence.mapper.TicketDetailJPAMapper;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -27,5 +28,10 @@ public class TicketDetailInfraRepositoryImpl implements TicketDetailRepository {
     @Override
     public Optional<TicketDetail> findById(String ticketId) {
         return ticketDetailJPAMapper.findById(ticketId);
+    }
+
+    @Override
+    public List<TicketDetail> findDetailsByActivity(String activityId) {
+        return ticketDetailJPAMapper.findByActivityId(activityId);
     }
 }

@@ -15,6 +15,8 @@ import java.time.Duration;
 public interface RateLimiterService {
     Result tryAcquire(String key, int limit, Duration window);
 
+    void reset(String key);
+
     record Result(boolean isAllowed, long remaining, long retryAfterSeconds) {
     }
 }

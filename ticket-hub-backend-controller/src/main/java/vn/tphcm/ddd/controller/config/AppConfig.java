@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -42,8 +43,23 @@ public class AppConfig implements WebMvcConfigurer {
     @Value("${rate-limit.enable}")
     private boolean rateLimitEnabled;
 
+    @Value("${frontend.url}")
+    private String frontendUrl;
+
     private final String[] whiteListUrls = {
             "/identity/auth/**",
+            "/payment/callback/**",
+            "/actuator/health",
+            "/actuator/prometheus",
+            "/error",
+            "/v3/api-docs/**",
+            "/swagger-ui/**",
+            "/ws"
+    };
+
+    private final String[] rateLimitExcludedUrls = {
+            "/identity/auth/login",
+            "/identity/auth/confirm",
             "/payment/callback/**",
             "/ticket/**",
             "/actuator/health",
@@ -59,11 +75,19 @@ public class AppConfig implements WebMvcConfigurer {
         http.csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 .authorizeHttpRequests(request -> request
+                        .requestMatchers(HttpMethod.GET, "/ticket/**",
+                                "/shows/**",
+                                "/singers",
+                                "/posts/**",
+                                "/reviews").permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/reviews",
+                                "/contact",
+                                "/newsletter").permitAll()
                         .requestMatchers(whiteListUrls).permitAll()
                         .anyRequest().authenticated())
                 .sessionManagement(
-                        manager ->
-                                manager.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                        manager -> manager.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authenticationProvider(authenticationProvider())
                 .addFilterBefore(authenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
@@ -91,7 +115,7 @@ public class AppConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/**")
-                .allowedOrigins("http://localhost:5173")
+                .allowedOrigins(frontendUrl)
                 .allowedMethods("*")
                 .allowedHeaders("*")
                 .allowCredentials(true);
@@ -99,11 +123,11 @@ public class AppConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        if (!rateLimitEnabled) return;
+        if (!rateLimitEnabled)
+            return;
 
         registry.addInterceptor(rateLimitInterceptor)
                 .addPathPatterns("/**")
-                .excludePathPatterns(whiteListUrls);
+                .excludePathPatterns(rateLimitExcludedUrls);
     }
-
 }

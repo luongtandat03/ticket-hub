@@ -25,6 +25,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+/**
+ * Test riêng RateLimitInterceptor (gắn tay vào MockMvc, không qua AppConfig). Interceptor áp vào
+ * những đường dẫn nào khi chạy thật thì SecurityConfigTest kiểm.
+ */
 class RateLimitTest {
     private final RateLimiterService limiter = mock(RateLimiterService.class);
     private final AuthenticationAppService authService = mock(AuthenticationAppService.class);

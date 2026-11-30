@@ -32,4 +32,9 @@ public interface IdempotencyKeyJPAMapper extends JpaRepository<IdempotencyKey, S
             @Param("createdAt") LocalDateTime createdAt,
             @Param("expiredAt") LocalDateTime expiresAt
     );
+
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM IdempotencyKey ie WHERE ie.token = :token")
+    void deleteByToken(@Param("token") String token);
 }

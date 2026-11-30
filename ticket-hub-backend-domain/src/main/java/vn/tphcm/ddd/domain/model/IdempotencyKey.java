@@ -34,5 +34,5 @@ public class IdempotencyKey {
 
     private LocalDateTime createdAt;
 
-    private LocalDateTime expiresAt;
+    private LocalDateTime expiredAt;
 }

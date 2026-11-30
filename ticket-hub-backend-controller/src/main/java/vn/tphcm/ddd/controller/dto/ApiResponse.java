@@ -22,4 +22,13 @@ public class ApiResponse<T>{
     private String message;
     private T data;
     private long timestamp;
+
+    public static <T> ApiResponse<T> ok(String message, T data) {
+        return ApiResponse.<T>builder()
+                .status(200)
+                .message(message)
+                .data(data)
+                .timestamp(System.currentTimeMillis())
+                .build();
+    }
 }

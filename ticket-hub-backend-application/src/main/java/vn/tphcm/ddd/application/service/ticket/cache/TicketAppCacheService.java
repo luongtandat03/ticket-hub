@@ -21,11 +21,13 @@ import vn.tphcm.ddd.application.mapper.TicketMapper;
 import vn.tphcm.ddd.domain.model.Ticket;
 import vn.tphcm.ddd.domain.service.TicketDomainService;
 import vn.tphcm.ddd.infrastructure.cache.redis.RedisInfrastructureService;
+import vn.tphcm.ddd.infrastructure.config.kafka.KafkaTopicConfig;
 import vn.tphcm.ddd.infrastructure.distributed.redisson.RedisDistributedLocker;
 import vn.tphcm.ddd.infrastructure.distributed.redisson.RedisDistributedService;
+import vn.tphcm.ddd.infrastructure.mq.KafkaEventProducer;
+import vn.tphcm.ddd.infrastructure.mq.cache.CacheEvictMQMessage;
 
 import java.time.Duration;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -36,7 +38,10 @@ public class TicketAppCacheService {
     private final RedisInfrastructureService redisInfrastructureService;
     private final RedisDistributedService redisDistributedService;
     private final TicketDomainService ticketDomainService;
+    private final KafkaEventProducer kafkaEventProducer;
     private final TicketMapper ticketMapper;
+
+    public static final String TICKET_LIST = "TICKET_LIST";
 
     private static final Duration LOCAL_CACHE_TTL = Duration.ofMinutes(10);
     private static final int ITEM_LOCAL_CACHE = 10;
@@ -46,13 +51,13 @@ public class TicketAppCacheService {
             CacheBuilder.newBuilder()
             .initialCapacity(ITEM_LOCAL_CACHE)
             .concurrencyLevel(THREAD_LOCAL_CACHE)
-            .expireAfterAccess(LOCAL_CACHE_TTL)
+                    .expireAfterWrite(LOCAL_CACHE_TTL)
             .build();
 
 
-    public List<TicketResponse> getTicketsByStatus(Integer status, Long version) {
+    public TicketListResponse getTicketsByStatus(Integer status, Long version) {
         if (status == null) {
-            return Collections.emptyList();
+            return null;
         }
 
         String key = genTicketListKey(status);
@@ -64,7 +69,7 @@ public class TicketAppCacheService {
 
             if (version == null) {
                 log.info("1. Get Ticket from local");
-                return ticketResponse.getTicketList();
+                return ticketResponse;
             }
 
             if (version.equals(ticketResponse.getVersion()) || version < ticketResponse.getVersion()) {
@@ -87,45 +92,49 @@ public class TicketAppCacheService {
         }
     }
 
-    private List<TicketResponse> getTicketCache(Integer status, String key) {
+    private TicketListResponse getTicketCache(Integer status, String key) {
         TicketListResponse ticketListResponse = redisInfrastructureService.getObject(genTicketListKey(status), TicketListResponse.class);
 
         if (ticketListResponse != null) {
             log.info("Ticket Detail found for status {}", status);
             ticketLocalCache.put(key, ticketListResponse);
-            return ticketListResponse.getTicketList();
+            return ticketListResponse;
         }
 
         log.info("Get Ticket from database");
         return getTicketDatabase(status, key, null);
     }
 
-    private List<TicketResponse> getTicketDatabase(Integer status, String key, Long version) {
+    private TicketListResponse getTicketDatabase(Integer status, String key, Long version) {
         RedisDistributedLocker locker = redisDistributedService.getRedisDistributedLock(genTicketListLockKey(status));
 
         try {
             boolean isLock = locker.tryLock(1, 5, TimeUnit.SECONDS);
             if (!isLock) {
-                TicketListResponse cached = redisInfrastructureService.getObject(key, TicketListResponse.class);
-                return cached != null ? cached.getTicketList() : Collections.emptyList();
+                return null;
             }
 
             TicketListResponse response = redisInfrastructureService.getObject(key, TicketListResponse.class);
 
             if (response != null && (version == null || response.getVersion() >= version)) {
-                ticketLocalCache.put(key, response);
-                return response.getTicketList();
+                return response;
             }
 
             List<Ticket> tickets = ticketDomainService.findByStatus(status);
 
-            List<TicketResponse> responses = tickets == null
-                    ? Collections.emptyList()
-                    : tickets.stream().map(ticketMapper::toResponse).toList();
+            if (tickets == null || tickets.isEmpty()) {
+                redisInfrastructureService.setObject(key, null);
+                return null;
+            }
 
-            TicketListResponse fresh = new TicketListResponse(responses, System.currentTimeMillis());
-            redisInfrastructureService.setObject(key, fresh);
-            ticketLocalCache.put(key, fresh);
+            List<TicketResponse> ticketResponses = tickets.stream()
+                    .map(ticketMapper::toResponse)
+                    .toList();
+
+            TicketListResponse responses = new TicketListResponse(ticketResponses, System.currentTimeMillis());
+
+            redisInfrastructureService.setObject(key, responses);
+            ticketLocalCache.put(key, responses);
 
             return responses;
         } catch (InterruptedException e) {
@@ -134,13 +143,18 @@ public class TicketAppCacheService {
         } finally {
             locker.unlock();
         }
-
     }
 
     public void evictTicketsByStatus(Integer status) {
         String key = genTicketListKey(status);
-        ticketLocalCache.invalidate(key);
+        evictLocal(status);
         redisInfrastructureService.deleteObject(key);
+        kafkaEventProducer.sendAsync(KafkaTopicConfig.CACHE_EVICT_TOPIC, TICKET_LIST,
+                new CacheEvictMQMessage(TICKET_LIST, String.valueOf(status)));
+    }
+
+    public void evictLocal(Integer status) {
+        ticketLocalCache.invalidate(genTicketListKey(status));
     }
 
 

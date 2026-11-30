@@ -31,4 +31,8 @@ public interface OrderDeductionDomainService {
     boolean compareAndSetOrderStatus(String yearMonth, String orderNumber, int expectedStatus, int newStatus);
 
     List<String> findExpiredPendingOrderNumbers(String yearMonth, LocalDateTime createdBefore, int limit);
+
+    List<Object[]> findTicketByCustomer(String nTable, String userId);
+
+    List<Object[]> findDailyStats(String yearMonth);
 }

@@ -10,8 +10,6 @@ package vn.tphcm.ddd.domain.model;
  * @date: 9/4/2026
  */
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.Table;
 import lombok.*;
 
 import java.math.BigDecimal;

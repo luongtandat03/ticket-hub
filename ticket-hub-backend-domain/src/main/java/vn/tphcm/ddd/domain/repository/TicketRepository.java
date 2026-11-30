@@ -16,6 +16,11 @@ import vn.tphcm.ddd.domain.model.Ticket;
 import java.util.List;
 
 public interface TicketRepository {
+    Ticket save(Ticket ticket);
+
     Ticket findById(String ticketId);
+
     List<Ticket> findByStatus(Integer status);
+
+    List<String> findAllImageUrls();
 }

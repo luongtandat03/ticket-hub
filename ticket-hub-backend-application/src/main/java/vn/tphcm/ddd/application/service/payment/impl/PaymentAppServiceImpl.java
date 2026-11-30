@@ -18,12 +18,10 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
-import vn.tphcm.ddd.application.dto.response.PaymentResponse;
-import vn.tphcm.ddd.application.dto.response.TicketDetailResponse;
-import vn.tphcm.ddd.application.dto.response.TicketOrderResponse;
-import vn.tphcm.ddd.application.dto.response.TicketResponse;
+import vn.tphcm.ddd.application.dto.response.*;
 import vn.tphcm.ddd.application.exception.PaymentException;
 import vn.tphcm.ddd.application.mapper.PaymentMapper;
+import vn.tphcm.ddd.application.service.discount.DiscountAppService;
 import vn.tphcm.ddd.application.service.order.TicketOrderAppService;
 import vn.tphcm.ddd.application.service.payment.PaymentAppService;
 import vn.tphcm.ddd.application.service.ticket.TicketAppService;
@@ -55,6 +53,7 @@ public class PaymentAppServiceImpl implements PaymentAppService {
     private final TicketOrderAppService ticketOrderAppService;
     private final TicketAppService ticketAppService;
     private final TicketDetailAppService ticketDetailAppService;
+    private final DiscountAppService discountAppService;
     private final RedisDistributedService redisDistributedService;
     private final VnPayGatewayService vnPayGatewayService;
     private final TransactionTemplate transactionTemplate;
@@ -63,7 +62,7 @@ public class PaymentAppServiceImpl implements PaymentAppService {
     private final PaymentMapper paymentMapper;
 
     @Override
-    public String paymentOrder(String orderNumber, String method) throws UnsupportedEncodingException {
+    public String paymentOrder(String orderNumber, String method, String discountCode) throws UnsupportedEncodingException {
         log.info("paymentOrder | {}, {}", orderNumber, method);
 
         RedisDistributedLocker lock = redisDistributedService.getRedisDistributedLock(genPaymentLock(orderNumber));
@@ -91,11 +90,26 @@ public class PaymentAppServiceImpl implements PaymentAppService {
                 return existing.getPaymentUrl();
             }
 
+            BigDecimal amount = ticketOrder.getTotalAmount();
+            String appliedCode = null;
+            if (discountCode != null && !discountCode.isBlank()) {
+                if (existing != null && discountCode.trim().equalsIgnoreCase(existing.getDiscountCode())) {
+                    amount = existing.getAmount();
+                    appliedCode = existing.getDiscountCode();
+                } else {
+                    DiscountResponse discount = discountAppService.apply(discountCode, amount);
+                    amount = discount.getTotal();
+                    appliedCode = discount.getCode();
+                }
+            }
+
+
             PaymentTransaction transaction = PaymentTransaction.builder()
                     .paymentId(UUID.randomUUID().toString())
                     .orderNumber(orderNumber)
                     .userId(user.getId())
-                    .amount(ticketOrder.getTotalAmount())
+                    .amount(amount)
+                    .discountCode(appliedCode)
                     .paymentMethod(method)
                     .createDate(DateTimeFormatter.ofPattern("yyyyMMddHHmmss")
                             .format(LocalDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"))))

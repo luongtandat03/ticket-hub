@@ -12,6 +12,8 @@ package vn.tphcm.ddd.application.service.order;
  */
 
 import vn.tphcm.ddd.application.dto.PageResponse;
+import vn.tphcm.ddd.application.dto.response.MyOrderResponse;
+import vn.tphcm.ddd.application.dto.response.OrderStatsResponse;
 import vn.tphcm.ddd.application.dto.response.PlaceOrderResponse;
 import vn.tphcm.ddd.application.dto.response.TicketOrderResponse;
 
@@ -38,4 +40,12 @@ public interface TicketOrderAppService {
     boolean cancelExpiredOrder(String orderNumber);
 
     boolean markOrderPaid(String orderNumber);
+
+    List<TicketOrderResponse> findTicketByCustomer(String jwt, String yearMonth);
+
+    String seatLabels(String orderNumber);
+
+    List<MyOrderResponse> findMyOrders(String jwt);
+
+    OrderStatsResponse monthStats(String yearMonth);
 }

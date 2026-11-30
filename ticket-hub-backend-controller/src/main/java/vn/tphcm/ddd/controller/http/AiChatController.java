@@ -138,7 +138,7 @@ public class AiChatController {
     private record TextEvent(String text) {
     }
 
-    private record ToolEvent(String name, String lable) {
+    private record ToolEvent(String name, String label) {
     }
 
     private record DoneEvent(String reply) {

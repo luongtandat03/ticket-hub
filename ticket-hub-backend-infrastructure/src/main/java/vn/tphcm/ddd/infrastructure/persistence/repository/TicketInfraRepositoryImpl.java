@@ -24,6 +24,11 @@ public class TicketInfraRepositoryImpl implements TicketRepository {
     private final TicketJPAMapper ticketJPAMapper;
 
     @Override
+    public Ticket save(Ticket ticket) {
+        return ticketJPAMapper.save(ticket);
+    }
+
+    @Override
     public Ticket findById(String ticketId) {
         return ticketJPAMapper.findById(ticketId).orElse(null);
     }
@@ -31,5 +36,10 @@ public class TicketInfraRepositoryImpl implements TicketRepository {
     @Override
     public List<Ticket> findByStatus(Integer status) {
         return ticketJPAMapper.findByStatus(status);
+    }
+
+    @Override
+    public List<String> findAllImageUrls() {
+        return ticketJPAMapper.findAllImageUrls();
     }
 }

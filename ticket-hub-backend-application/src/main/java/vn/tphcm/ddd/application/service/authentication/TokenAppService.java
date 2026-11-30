@@ -21,6 +21,8 @@ public interface TokenAppService {
 
     String validateAndGetUserId(String jwt, int tokenType);
 
+    void revokeAll(String userId);
+
 //    String extractUsername(String token, int tokenType);
 //
 //    boolean isTokenValid(String token, int tokenType);

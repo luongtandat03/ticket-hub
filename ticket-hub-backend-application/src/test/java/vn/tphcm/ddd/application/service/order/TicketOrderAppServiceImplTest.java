@@ -26,6 +26,7 @@ import vn.tphcm.ddd.domain.model.TicketOrder;
 import vn.tphcm.ddd.domain.model.User;
 import vn.tphcm.ddd.domain.service.OrderDeductionDomainService;
 import vn.tphcm.ddd.domain.service.PaymentTransactionDomainService;
+import vn.tphcm.ddd.domain.service.ShowSeatDomainService;
 import vn.tphcm.ddd.domain.service.TicketOrderDomainService;
 import vn.tphcm.ddd.infrastructure.distributed.redisson.RedisDistributedLocker;
 import vn.tphcm.ddd.infrastructure.distributed.redisson.RedisDistributedService;
@@ -50,6 +51,7 @@ class TicketOrderAppServiceImplTest {
     @Mock RedisDistributedService redisDistributedService;
     @Mock RedisDistributedLocker locker;
     @Mock PaymentTransactionDomainService paymentTransactionDomainService;
+    @Mock ShowSeatDomainService showSeatDomainService;
     @Mock TransactionTemplate transactionTemplate;
     @Mock TransactionStatus txStatus;
 
@@ -303,6 +305,23 @@ class TicketOrderAppServiceImplTest {
     }
 
     @Test
+    void orderLookups_doNotSwapCreatedAtAndUpdatedAt() {
+        // SELECT * trả updated_at (cột 10) trước created_at (cột 11)
+        LocalDateTime createdAt = LocalDateTime.of(2026, 10, 1, 10, 0);
+        LocalDateTime updatedAt = LocalDateTime.of(2026, 10, 1, 10, 5);
+        Object[] row = row(USER, 1);
+        row[10] = Timestamp.valueOf(updatedAt);
+        row[11] = Timestamp.valueOf(createdAt);
+        when(orderDeductionDomainService.findByOrderNumber(anyString(), eq(orderNumber))).thenReturn(row);
+        when(orderDeductionDomainService.findAll("202610")).thenReturn(List.<Object[]>of(row));
+
+        for (TicketOrderResponse rsp : List.of(service.findByOrderNumber(orderNumber), service.findAll("202610").get(0))) {
+            assertEquals(createdAt, rsp.getCreatedAt());
+            assertEquals(updatedAt, rsp.getUpdatedAt());
+        }
+    }
+
+    @Test
     void findByOrderNumber_notFound_returnsNull() {
         when(orderDeductionDomainService.findByOrderNumber(anyString(), anyString())).thenReturn(null);
 
@@ -374,6 +393,8 @@ class TicketOrderAppServiceImplTest {
         assertTrue(service.cancelOrder(orderNumber));
         verify(ticketOrderDomainService).increaseStock(TICKET, 2);
         verify(stockOrderCacheService).increaseStockCacheByLUA(TICKET, 2);
+        // the seats held by the order go back on sale
+        verify(showSeatDomainService).releaseOrder(orderNumber);
         verify(locker).unlock();
     }
 
@@ -558,6 +579,7 @@ class TicketOrderAppServiceImplTest {
         when(orderDeductionDomainService.compareAndSetOrderStatus(anyString(), eq(orderNumber), eq(0), eq(1))).thenReturn(true);
 
         assertTrue(service.markOrderPaid(orderNumber));
+        verify(showSeatDomainService).markSold(orderNumber);
     }
 
     @Test
@@ -565,6 +587,8 @@ class TicketOrderAppServiceImplTest {
         when(orderDeductionDomainService.compareAndSetOrderStatus(anyString(), anyString(), anyInt(), anyInt())).thenReturn(false);
 
         assertFalse(service.markOrderPaid(orderNumber));
+        // a late or duplicate payment must not sell seats that may already be released
+        verify(showSeatDomainService, never()).markSold(any());
     }
 
     @Test

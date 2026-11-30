@@ -10,6 +10,7 @@ package vn.tphcm.ddd.application.service.authentication;
  * @date: 9/21/2026
  */
 
+import vn.tphcm.ddd.application.dto.response.InfoUserResponse;
 import vn.tphcm.ddd.application.dto.response.SignInResponse;
 import vn.tphcm.ddd.application.dto.response.UserResponse;
 
@@ -23,4 +24,20 @@ public interface AuthenticationAppService {
     Void logout(String jwt);
 
     Void forgotPassword(String email);
+
+    Void resendCode(String email);
+
+    Void resetPassword(String email, String code, String newPassword);
+
+    String googleAuthorizationUrl();
+
+    SignInResponse loginGoogle(String code, String state);
+
+    InfoUserResponse infoUser(String jwt);
+
+    SignInResponse changePassword(String jwt, String currentPassword, String newPassword);
+
+    SignInResponse refresh(String refreshToken);
+
+    Void deleteAccount(String jwt, String password);
 }

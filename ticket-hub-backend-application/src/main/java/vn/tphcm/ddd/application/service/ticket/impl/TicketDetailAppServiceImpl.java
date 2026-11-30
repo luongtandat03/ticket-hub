@@ -13,9 +13,12 @@ package vn.tphcm.ddd.application.service.ticket.impl;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import vn.tphcm.ddd.application.dto.response.TicketDetailListResponse;
 import vn.tphcm.ddd.application.dto.response.TicketDetailResponse;
 import vn.tphcm.ddd.application.service.ticket.TicketDetailAppService;
 import vn.tphcm.ddd.application.service.ticket.cache.TicketDetailCacheService;
+
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -31,5 +34,10 @@ public class TicketDetailAppServiceImpl implements TicketDetailAppService {
     @Override
     public boolean orderTicketByUser(String ticketId) {
         return ticketDetailCacheService.orderTicketByUser(ticketId);
+    }
+
+    @Override
+    public TicketDetailListResponse getAllTicketDetail(String ticketId, Long version) {
+        return ticketDetailCacheService.getTicketDetails(ticketId, version);
     }
 }

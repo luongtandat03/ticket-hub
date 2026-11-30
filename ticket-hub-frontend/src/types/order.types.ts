@@ -24,11 +24,24 @@ export interface TicketOrderResponse {
   ticketId: string;
   orderNumber: string;
   quantity: number;
-  orderStatus: typeof OrderStatus[keyof typeof OrderStatus];
+  orderStatus: (typeof OrderStatus)[keyof typeof OrderStatus];
   totalAmount: number;
   terminalId: string;
   orderDate: string;
   orderNotes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface OrderQueue {
+  id: string;
+  token: string;
+  ticketId: string;
+  quantity: number;
+  userId: string;
+  status: number;
+  orderNumber: string;
+  message: string;
   createdAt: string;
   updatedAt: string;
 }

@@ -34,7 +34,6 @@ import vn.tphcm.ddd.domain.service.CustomUserDetailsService;
 public class StompAuthInterceptor implements ChannelInterceptor {
     private static final String AGENT_QUEUE = "/topic/agent-queue";
 
-
     private final TokenAppService tokenAppService;
     private final CustomUserDetailsService customUserDetailsService;
 

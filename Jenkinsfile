@@ -88,5 +88,26 @@ pipeline {
                 }
             }
         }
+        stage('Frontend Image') {
+            when { changeset "ticket-hub-frontend/**" }
+            steps {
+                sh 'docker build -t ticket-hub-frontend:$BUILD_NUMBER -t ticket-hub-frontend:latest ticket-hub-frontend'
+            }
+        }
+        stage('Frontend Deploy') {
+            when { changeset "ticket-hub-frontend/**" }
+            steps {
+            sh '''
+                docker rm -f ticket-hub-frontend || true
+                docker run -d --name ticket-hub-frontend --restart unless-stopped \
+                --network environment_pre-event-network -p 3000:80 \
+                ticket-hub-frontend:$BUILD_NUMBER
+                for i in $(seq 1 20); do
+                    curl -sf http://ticket-hub-frontend/ >/dev/null && exit 0
+                    sleep 2
+                done
+                echo "frontend không lên"; docker logs ticket-hub-frontend; exit 1
+            '''
+        }
     }
 }

@@ -207,7 +207,7 @@ class OrderTimeoutTest {
         TicketOrderAppService service = mock(TicketOrderAppService.class);
         when(orders.findExpiredPendingOrderNumbers(anyString(), any(), anyInt())).thenReturn(List.of("A"), List.of("B"));
 
-        new OrderTimeoutSafetyNetJob(orders, service).cancelStalePendingOrders();
+        new OrderTimeoutSafetyNetJob(orders, service, TestJobLocks.alwaysAcquired()).cancelStalePendingOrders();
 
         LocalDateTime now = LocalDateTime.now();
         String thisMonth = now.format(java.time.format.DateTimeFormatter.ofPattern("yyyyMM"));
@@ -224,7 +224,8 @@ class OrderTimeoutTest {
         when(orders.findExpiredPendingOrderNumbers(anyString(), any(), anyInt())).thenReturn(List.of());
 
         LocalDateTime before = LocalDateTime.now();
-        new OrderTimeoutSafetyNetJob(orders, mock(TicketOrderAppService.class)).cancelStalePendingOrders();
+        new OrderTimeoutSafetyNetJob(orders, mock(TicketOrderAppService.class), TestJobLocks.alwaysAcquired())
+                .cancelStalePendingOrders();
 
         ArgumentCaptor<LocalDateTime> cutoff = ArgumentCaptor.forClass(LocalDateTime.class);
         verify(orders, atLeastOnce()).findExpiredPendingOrderNumbers(anyString(), cutoff.capture(), anyInt());
@@ -242,7 +243,7 @@ class OrderTimeoutTest {
                 .thenThrow(new RuntimeException("table doesn't exist"))
                 .thenReturn(List.of("B"));
 
-        new OrderTimeoutSafetyNetJob(orders, service).cancelStalePendingOrders();
+        new OrderTimeoutSafetyNetJob(orders, service, TestJobLocks.alwaysAcquired()).cancelStalePendingOrders();
 
         verify(service).cancelExpiredOrder("B");
     }
@@ -254,8 +255,19 @@ class OrderTimeoutTest {
         when(orders.findExpiredPendingOrderNumbers(anyString(), any(), anyInt())).thenReturn(List.of("A", "B"), List.of());
         when(service.cancelExpiredOrder("A")).thenThrow(new IllegalStateException("db"));
 
-        new OrderTimeoutSafetyNetJob(orders, service).cancelStalePendingOrders();
+        new OrderTimeoutSafetyNetJob(orders, service, TestJobLocks.alwaysAcquired()).cancelStalePendingOrders();
 
         verify(service).cancelExpiredOrder("B");
+    }
+
+    @Test
+    void safetyNet_anotherInstanceIsScanning_skipsThisRound() {
+        // Hai instance cùng quét bảng đơn là làm trùng việc
+        OrderDeductionDomainService orders = mock(OrderDeductionDomainService.class);
+        TicketOrderAppService service = mock(TicketOrderAppService.class);
+
+        new OrderTimeoutSafetyNetJob(orders, service, TestJobLocks.heldByAnotherInstance()).cancelStalePendingOrders();
+
+        verifyNoInteractions(orders, service);
     }
 }

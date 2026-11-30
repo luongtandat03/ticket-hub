@@ -14,6 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import vn.tphcm.ddd.domain.model.PaymentTransaction;
@@ -26,6 +27,7 @@ import java.math.BigDecimal;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -54,6 +56,10 @@ public class VnPayGatewayServiceImpl implements VnPayGatewayService {
     private String apiUrl;
 
     private static final DateTimeFormatter VNP_DATE = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final String VERSION = "2.1.0";
+    private static final String PAY_COMMAND = "pay";
+    private static final String QUERY_COMMAND = "querydr";
+    private static final String RECEIVE = "vnp_SecureHash";
 
     private static final List<String> QUERY_RESPONSE_HASH_FIELDS = List.of(
             "vnp_ResponseId", "vnp_Command", "vnp_ResponseCode", "vnp_Message", "vnp_TmnCode",
@@ -61,13 +67,15 @@ public class VnPayGatewayServiceImpl implements VnPayGatewayService {
             "vnp_TransactionType", "vnp_TransactionStatus", "vnp_OrderInfo",
             "vnp_PromotionCode", "vnp_PromotionAmount");
 
-    private final RestClient restClient = RestClient.create();
+    private final RestClient restClient = RestClient.builder()
+            .requestFactory(vnPayTimeouts())
+            .build();
 
     @Override
     public String createPaymentUrl(PaymentTransaction transaction) throws UnsupportedEncodingException {
         Map<String, String> vnpParams = new TreeMap<>();
-        vnpParams.put("vnp_Version", "2.1.0");
-        vnpParams.put("vnp_Command", "querydr");
+        vnpParams.put("vnp_Version", VERSION);
+        vnpParams.put("vnp_Command", PAY_COMMAND);
         vnpParams.put("vnp_TmnCode", terminalId);
         vnpParams.put("vnp_Amount", transaction.getAmount().multiply(new BigDecimal(100)).toBigInteger().toString());
         vnpParams.put("vnp_CurrCode", "VND");
@@ -116,7 +124,7 @@ public class VnPayGatewayServiceImpl implements VnPayGatewayService {
 
     @Override
     public boolean verifySignature(Map<String, String> params) {
-        String received = params.get("vnp_SecureHash");
+        String received = params.get(RECEIVE);
 
         if (received == null || received.isEmpty()) {
             return false;
@@ -124,7 +132,7 @@ public class VnPayGatewayServiceImpl implements VnPayGatewayService {
 
         Map<String, String> sorted = new TreeMap<>();
         params.forEach((k, v) -> {
-            if (k.startsWith("vnp_") && !k.equals("vnp_SecureHash") && v != null && !v.isEmpty()) {
+            if (k.startsWith("vnp_") && !k.equals(RECEIVE) && v != null && !v.isEmpty()) {
                 sorted.put(k, v);
             }
         });
@@ -151,21 +159,21 @@ public class VnPayGatewayServiceImpl implements VnPayGatewayService {
 
         String orderInfo = "Order Payment:" + transaction.getOrderNumber();
 
-        String hashData = String.join("|", requestId, "2.1.0", "querydr",
+        String hashData = String.join("|", requestId, VERSION, QUERY_COMMAND,
                 terminalId, txnRef, transaction.getCreateDate(),
                 createdDate, ip, orderInfo);
 
         Map<String, String> body = new LinkedHashMap<>();
         body.put("vnp_RequestId", requestId);
-        body.put("vnp_Version", "2.1.0");
-        body.put("vnp_Command", "querydr");
+        body.put("vnp_Version", VERSION);
+        body.put("vnp_Command", QUERY_COMMAND);
         body.put("vnp_TmnCode", terminalId);
         body.put("vnp_TxnRef", txnRef);
         body.put("vnp_OrderInfo", orderInfo);
         body.put("vnp_TransactionDate", transaction.getCreateDate());
         body.put("vnp_CreateDate", createdDate);
         body.put("vnp_IpAddr", ip);
-        body.put("vnp_SecureHash", hmacSHA512(secretKey, hashData));
+        body.put(RECEIVE, hmacSHA512(secretKey, hashData));
 
         try {
             Map<String, Object> raw = restClient.post()
@@ -226,7 +234,7 @@ public class VnPayGatewayServiceImpl implements VnPayGatewayService {
     }
 
     private boolean verifyQueryResponse(Map<String, String> queryResponse) {
-        String reveived = queryResponse.get("vnp_SecureHash");
+        String reveived = queryResponse.get(RECEIVE);
 
         if (reveived == null || reveived.isEmpty()) {
             return false;
@@ -240,5 +248,12 @@ public class VnPayGatewayServiceImpl implements VnPayGatewayService {
                 hmacSHA512(secretKey, data).getBytes(StandardCharsets.UTF_8),
                 reveived.toLowerCase().getBytes(StandardCharsets.UTF_8)
         );
+    }
+
+    private static SimpleClientHttpRequestFactory vnPayTimeouts() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(5));
+        factory.setReadTimeout(Duration.ofSeconds(10));
+        return factory;
     }
 }

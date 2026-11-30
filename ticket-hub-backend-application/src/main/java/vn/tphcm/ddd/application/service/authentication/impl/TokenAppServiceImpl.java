@@ -128,6 +128,11 @@ public class TokenAppServiceImpl implements TokenAppService {
         }
     }
 
+    @Override
+    public void revokeAll(String userId) {
+        deleteToken(userId);
+    }
+
 //    @Override
 //    public boolean isTokenValid(String token, int tokenType) {
 //        log.info("Validating token: {}", token);

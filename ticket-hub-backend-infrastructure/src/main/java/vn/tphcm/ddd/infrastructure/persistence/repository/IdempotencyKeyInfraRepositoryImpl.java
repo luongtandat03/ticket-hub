@@ -28,4 +28,9 @@ public class IdempotencyKeyInfraRepositoryImpl implements IdempotencyKeyReposito
         int affected = idempotencyKeyJPAMapper.insertIgnore(token, LocalDateTime.now(ZoneId.systemDefault()), expiresAt);
         return affected == 1;
     }
+
+    @Override
+    public void delete(String token) {
+        idempotencyKeyJPAMapper.deleteByToken(token);
+    }
 }

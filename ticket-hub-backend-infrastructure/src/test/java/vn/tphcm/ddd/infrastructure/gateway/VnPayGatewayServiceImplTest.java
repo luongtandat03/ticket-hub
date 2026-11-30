@@ -88,6 +88,8 @@ class VnPayGatewayServiceImplTest {
     void createPaymentUrl_containsAmountInSmallestUnitAndOrderInfo() throws Exception {
         Map<String, String> params = signedParams();
 
+        // URL thanh toán dùng lệnh "pay"; còn querydr có lệnh riêng (xem query_sendsSignedQuerydrRequest...)
+        assertEquals("pay", params.get("vnp_Command"));
         assertEquals("15000000", params.get("vnp_Amount"));
         assertEquals("TESTTMN", params.get("vnp_TmnCode"));
         assertEquals("VND", params.get("vnp_CurrCode"));

@@ -394,7 +394,23 @@
                     border-top: 1px solid #e5e7eb;
                     text-align: center;
                 ">
-
+                        <p style="
+                        margin: 0;
+                        font-size: 14px;
+                        line-height: 1.6;
+                        color: #6b7280;
+                    ">
+                            Nếu bạn cần hỗ trợ, vui lòng liên hệ:
+                            <a
+                                    th:href="'mailto:' + ${supportEmail}"
+                                    th:text="${supportEmail}"
+                                    style="
+                                color: #2563eb;
+                                text-decoration: none;
+                            ">
+                                support@example.com
+                            </a>
+                        </p>
                         <p style="
                         margin: 0 0 8px;
                         font-size: 13px;

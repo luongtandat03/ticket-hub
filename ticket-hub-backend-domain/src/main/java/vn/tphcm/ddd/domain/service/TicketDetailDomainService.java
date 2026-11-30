@@ -14,6 +14,9 @@ package vn.tphcm.ddd.domain.service;
 
 import vn.tphcm.ddd.domain.model.TicketDetail;
 
+import java.util.List;
+
 public interface TicketDetailDomainService {
     TicketDetail getTicketDefaultCacheVip(String id);
+    List<TicketDetail> getTicketDefaultByActivity(String id);
 }

@@ -24,13 +24,17 @@ public class PaymentTimeoutSafetyNetJob {
     private static final int RECONCILE_BATCH_SIZE = 50;
 
     private final PaymentAppService paymentAppService;
+    private final JobLock jobLock;
 
     @Scheduled(fixedDelay = 300_000, initialDelay = 60_000)
     public void reconcile() {
-        int resolved = paymentAppService.reconcileStuckPayment(RECONCILE_AFTER_MINUTES, RECONCILE_BATCH_SIZE);
 
-        if (resolved > 0) {
-            log.info("[RECONCILE] resolved {} stuck payments", resolved);
-        }
+        jobLock.runExclusively("PAYMENT-RECONCILE", () -> {
+            int resolved = paymentAppService.reconcileStuckPayment(RECONCILE_AFTER_MINUTES, RECONCILE_BATCH_SIZE);
+
+            if (resolved > 0) {
+                log.info("[RECONCILE] resolved {} stuck payments", resolved);
+            }
+        });
     }
 }

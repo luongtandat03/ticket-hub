@@ -4,6 +4,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -13,12 +14,14 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
+import vn.tphcm.ddd.application.dto.response.DiscountResponse;
 import vn.tphcm.ddd.application.dto.response.PaymentResponse;
 import vn.tphcm.ddd.application.dto.response.TicketDetailResponse;
 import vn.tphcm.ddd.application.dto.response.TicketOrderResponse;
 import vn.tphcm.ddd.application.dto.response.TicketResponse;
 import vn.tphcm.ddd.application.exception.PaymentException;
 import vn.tphcm.ddd.application.mapper.PaymentMapper;
+import vn.tphcm.ddd.application.service.discount.DiscountAppService;
 import vn.tphcm.ddd.application.service.order.TicketOrderAppService;
 import vn.tphcm.ddd.application.service.payment.impl.PaymentAppServiceImpl;
 import vn.tphcm.ddd.application.service.ticket.TicketAppService;
@@ -51,6 +54,7 @@ class PaymentAppServiceImplTest {
     @Mock TicketOrderAppService ticketOrderAppService;
     @Mock TicketAppService ticketAppService;
     @Mock TicketDetailAppService ticketDetailAppService;
+    @Mock DiscountAppService discountAppService;
     @Mock RedisDistributedService redisDistributedService;
     @Mock VnPayGatewayService vnPayGatewayService;
     @Mock TransactionTemplate transactionTemplate;
@@ -249,7 +253,7 @@ class PaymentAppServiceImplTest {
         loginAs("u1");
         when(locker.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(false);
 
-        assertThrows(PaymentException.class, () -> service.paymentOrder(ORDER, "VNPAY"));
+        assertThrows(PaymentException.class, () -> service.paymentOrder(ORDER, "VNPAY", null));
         verify(locker).unlock();
     }
 
@@ -260,7 +264,7 @@ class PaymentAppServiceImplTest {
         order.setOrderStatus(2);
         when(ticketOrderAppService.findByOrderNumber(ORDER)).thenReturn(order);
 
-        PaymentException ex = assertThrows(PaymentException.class, () -> service.paymentOrder(ORDER, "VNPAY"));
+        PaymentException ex = assertThrows(PaymentException.class, () -> service.paymentOrder(ORDER, "VNPAY", null));
         assertTrue(ex.getMessage().contains("Payment Order Not Found"));
         verify(locker).unlock();
     }
@@ -270,7 +274,7 @@ class PaymentAppServiceImplTest {
         loginAs("u1");
         when(ticketOrderAppService.findByOrderNumber(ORDER)).thenReturn(null);
 
-        assertThrows(PaymentException.class, () -> service.paymentOrder(ORDER, "VNPAY"));
+        assertThrows(PaymentException.class, () -> service.paymentOrder(ORDER, "VNPAY", null));
     }
 
     @Test
@@ -282,10 +286,30 @@ class PaymentAppServiceImplTest {
         when(ticketOrderAppService.findByOrderNumber(ORDER)).thenReturn(order);
         when(vnPayGatewayService.createPaymentUrl(any())).thenReturn("https://pay/url");
 
-        assertEquals("https://pay/url", service.paymentOrder(ORDER, "VNPAY"));
+        assertEquals("https://pay/url", service.paymentOrder(ORDER, "VNPAY", null));
         verify(paymentTransactionDomainService).createPaymentTransaction(any());
         verify(paymentTransactionDomainService).updateTransactionInProgress(any(), eq("https://pay/url"), any(), eq(1));
         verify(locker).unlock();
+    }
+
+    @Test
+    void paymentOrder_discountCode_chargesTheDiscountedTotal() throws Exception {
+        loginAs("u1");
+        TicketOrderResponse order = new TicketOrderResponse();
+        order.setOrderStatus(0);
+        order.setTotalAmount(new BigDecimal("1500"));
+        when(ticketOrderAppService.findByOrderNumber(ORDER)).thenReturn(order);
+        when(discountAppService.apply("SALE10", new BigDecimal("1500"))).thenReturn(DiscountResponse.builder()
+                .code("SALE10").percentOff(10).discount(new BigDecimal("150")).total(new BigDecimal("1350")).build());
+        when(vnPayGatewayService.createPaymentUrl(any())).thenReturn("https://pay/url");
+
+        service.paymentOrder(ORDER, "VNPAY", "SALE10");
+
+        // the gateway must charge the discounted total, not the order total
+        ArgumentCaptor<PaymentTransaction> tx = ArgumentCaptor.forClass(PaymentTransaction.class);
+        verify(paymentTransactionDomainService).createPaymentTransaction(tx.capture());
+        assertEquals(0, new BigDecimal("1350").compareTo(tx.getValue().getAmount()));
+        assertEquals("SALE10", tx.getValue().getDiscountCode());
     }
 
     // ---------------- findAll ----------------
@@ -348,7 +372,7 @@ class PaymentAppServiceImplTest {
         when(ticketOrderAppService.findByOrderNumber(ORDER)).thenReturn(order);
         when(vnPayGatewayService.createPaymentUrl(any())).thenReturn("https://pay/url");
 
-        service.paymentOrder(ORDER, "VNPAY");
+        service.paymentOrder(ORDER, "VNPAY", null);
 
         var captor = org.mockito.ArgumentCaptor.forClass(PaymentTransaction.class);
         verify(paymentTransactionDomainService).createPaymentTransaction(captor.capture());
@@ -367,7 +391,7 @@ class PaymentAppServiceImplTest {
         open.setPaymentUrl("https://pay/old");
         when(paymentTransactionDomainService.findByOrderNumber(ORDER)).thenReturn(open);
 
-        assertEquals("https://pay/old", service.paymentOrder(ORDER, "VNPAY"));
+        assertEquals("https://pay/old", service.paymentOrder(ORDER, "VNPAY", null));
         verify(paymentTransactionDomainService, never()).createPaymentTransaction(any());
         verify(vnPayGatewayService, never()).createPaymentUrl(any());
     }

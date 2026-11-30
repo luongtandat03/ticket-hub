@@ -10,6 +10,7 @@ package vn.tphcm.ddd.application.exception;
  * @date: 10/10/2026
  */
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -18,8 +19,7 @@ import org.springframework.web.context.request.WebRequest;
 
 import java.util.Date;
 
-import static org.springframework.http.HttpStatus.PAYMENT_REQUIRED;
-import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
+import static org.springframework.http.HttpStatus.*;
 
 @RestControllerAdvice
 public class GlobalExceptionHandling {
@@ -32,14 +32,8 @@ public class GlobalExceptionHandling {
      */
     @ExceptionHandler(PaymentException.class)
     @ResponseStatus(PAYMENT_REQUIRED)
-    public ErrorResponse handleAccessDeniedException(PaymentException e, WebRequest req) {
-        ErrorResponse errorResponse = new ErrorResponse();
-        errorResponse.setTimestamp(new Date());
-        errorResponse.setPath(req.getDescription(false).replace("url=", ""));
-        errorResponse.setStatus(PAYMENT_REQUIRED.value());
-        errorResponse.setError(PAYMENT_REQUIRED.getReasonPhrase());
-        errorResponse.setMessage(e.getMessage());
-        return errorResponse;
+    public ResponseEntity<ErrorResponse> handleAccessDeniedException(PaymentException e, WebRequest req) {
+        return error(PAYMENT_REQUIRED, e.getMessage(), req);
     }
 
     @ExceptionHandler(RateLimitExceededException.class)
@@ -58,29 +52,33 @@ public class GlobalExceptionHandling {
 
     @ExceptionHandler(AiChatClientDisconnectedException.class)
     public ResponseEntity<ErrorResponse> handleAiChatClientDisconnectedException(AiChatClientDisconnectedException e, WebRequest req) {
-        ErrorResponse errorResponse = new ErrorResponse();
-        errorResponse.setTimestamp(new Date());
-        errorResponse.setPath(req.getDescription(false).replace("url=", ""));
-        errorResponse.setStatus(PAYMENT_REQUIRED.value());
-        errorResponse.setError(PAYMENT_REQUIRED.getReasonPhrase());
-        errorResponse.setMessage(e.getMessage());
+        return error(PAYMENT_REQUIRED, e.getMessage(), req);
+    }
 
-        return ResponseEntity.status(PAYMENT_REQUIRED)
-                .body(errorResponse);
+    @ExceptionHandler(NotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleNotFound(NotFoundException e, WebRequest req) {
+        return error(NOT_FOUND, e.getMessage(), req);
+
     }
 
     @ExceptionHandler(InvalidInputException.class)
     public ResponseEntity<ErrorResponse> handleInvalidInputException(InvalidInputException e, WebRequest req) {
+        return error(BAD_REQUEST, e.getMessage(), req);
+    }
+
+    @ExceptionHandler(ConflictException.class)
+    public ResponseEntity<ErrorResponse> handleConflict(ConflictException e, WebRequest req) {
+        return error(CONFLICT, e.getMessage(), req);
+    }
+
+    private ResponseEntity<ErrorResponse> error(HttpStatus status, String message, WebRequest req) {
         ErrorResponse errorResponse = new ErrorResponse();
         errorResponse.setTimestamp(new Date());
         errorResponse.setPath(req.getDescription(false).replace("url=", ""));
-        errorResponse.setStatus(PAYMENT_REQUIRED.value());
-        errorResponse.setError(PAYMENT_REQUIRED.getReasonPhrase());
-        errorResponse.setMessage(e.getMessage());
-
-        return ResponseEntity.status(PAYMENT_REQUIRED)
-                .body(errorResponse);
+        errorResponse.setStatus(status.value());
+        errorResponse.setError(status.getReasonPhrase());
+        errorResponse.setMessage(message);
+        return ResponseEntity.status(status).body(errorResponse);
     }
-
 
 }

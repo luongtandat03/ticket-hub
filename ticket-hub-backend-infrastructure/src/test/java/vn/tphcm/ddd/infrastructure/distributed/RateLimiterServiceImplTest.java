@@ -74,4 +74,19 @@ class RateLimiterServiceImplTest {
         assertTrue(r.isAllowed());
         assertEquals(5, r.remaining());
     }
+
+    @Test
+    void reset_deletesTheNamespacedCounter() {
+        service.reset("login:alice");
+
+        verify(redis).delete("RATELIMIT:login:alice");
+    }
+
+    @Test
+    void reset_redisFailure_doesNotBreakTheCaller() {
+        // Không xoá được bộ đếm thì đăng nhập vẫn phải thành công
+        when(redis.delete(anyString())).thenThrow(new IllegalStateException("redis down"));
+
+        assertDoesNotThrow(() -> service.reset("login:alice"));
+    }
 }

@@ -274,6 +274,27 @@ class AuthenticationAppServiceImplTest {
     }
 
     @Test
+    void login_success_resetsTheAttemptCounter() {
+        // Đăng nhập đúng thì xoá bộ đếm: chỉ những lần sai liên tiếp mới tính vào giới hạn 5 lần
+        User u = user(1);
+        when(authenticationManager.authenticate(any()))
+                .thenReturn(new UsernamePasswordAuthenticationToken(u, null, u.getAuthorities()));
+
+        service.login("Alice", "pw");
+
+        verify(rateLimiterService).reset("login:alice");
+    }
+
+    @Test
+    void login_failure_keepsTheAttemptCounter() {
+        when(authenticationManager.authenticate(any())).thenThrow(new BadCredentialsException("bad"));
+
+        assertThrows(AccessDeniedException.class, () -> service.login("alice", "wrong"));
+
+        verify(rateLimiterService, never()).reset(anyString());
+    }
+
+    @Test
     void confirmCode_tooManyAttempts_isRejectedBeforeCheckingOtp() {
         when(rateLimiterService.tryAcquire(eq("otp:a@x.com"), anyInt(), any(Duration.class)))
                 .thenReturn(new RateLimiterService.Result(false, 0, 60));

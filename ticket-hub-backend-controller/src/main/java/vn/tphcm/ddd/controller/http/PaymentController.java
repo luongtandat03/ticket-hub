@@ -22,8 +22,6 @@ import java.io.UnsupportedEncodingException;
 import java.util.List;
 import java.util.Map;
 
-import static org.springframework.http.HttpStatus.OK;
-
 @RestController
 @RequestMapping("/payment")
 @RequiredArgsConstructor
@@ -33,15 +31,12 @@ public class PaymentController {
 
     @PostMapping("/create")
     public ApiResponse<String> paymentOrder(@RequestParam("orderNumber") String orderNumber,
-                                            @RequestParam("method") String method) throws UnsupportedEncodingException {
+                                            @RequestParam("method") String method,
+                                            @RequestParam(value = "discountCode", required = false) String discountCode) throws UnsupportedEncodingException {
         log.info("Controller: -> paymentOrder | {}, {}", orderNumber, method);
 
-        return ApiResponse.<String>builder()
-                .status(OK.value())
-                .message("Create payment transaction successful")
-                .data(paymentAppService.paymentOrder(orderNumber, method))
-                .timestamp(System.currentTimeMillis())
-                .build();
+        return ApiResponse.ok("Create payment transaction successful",
+                paymentAppService.paymentOrder(orderNumber, method, discountCode));
     }
 
     @GetMapping("/callback")
@@ -56,12 +51,7 @@ public class PaymentController {
     public ApiResponse<List<PaymentResponse>> getPayment() {
         log.info("Controller -> getPayment");
 
-        return ApiResponse.<List<PaymentResponse>>builder()
-                .status(OK.value())
-                .message("Get Payment successful")
-                .data(paymentAppService.findAll())
-                .timestamp(System.currentTimeMillis())
-                .build();
+        return ApiResponse.ok("Get Payment successful", paymentAppService.findAll());
     }
 
 }

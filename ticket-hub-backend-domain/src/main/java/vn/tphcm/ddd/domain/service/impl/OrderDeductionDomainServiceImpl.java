@@ -68,5 +68,13 @@ public class OrderDeductionDomainServiceImpl implements OrderDeductionDomainServ
         return orderDeductionRepository.findExpiredPendingOrderNumbers(yearMonth, createdBefore, limit);
     }
 
+    @Override
+    public List<Object[]> findTicketByCustomer(String nTable, String userId) {
+        return orderDeductionRepository.findTicketByCustomer(nTable, userId);
+    }
 
+    @Override
+    public List<Object[]> findDailyStats(String yearMonth) {
+        return orderDeductionRepository.findDailyStats(yearMonth);
+    }
 }

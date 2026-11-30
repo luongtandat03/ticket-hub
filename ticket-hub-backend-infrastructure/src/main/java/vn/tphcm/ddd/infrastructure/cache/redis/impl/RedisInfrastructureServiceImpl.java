@@ -53,8 +53,6 @@ public class RedisInfrastructureServiceImpl implements RedisInfrastructureServic
     public <T> T getObject(String key, Class<T> targetClass) {
         try {
             Object result = redisTemplate.opsForValue().get(key);
-            log.info("getObject result:{}", result);
-
             if (result == null) {
                 return null;
             }
@@ -123,7 +121,6 @@ public class RedisInfrastructureServiceImpl implements RedisInfrastructureServic
     @Override
     public void setToken(String key, String token, Duration ttl) {
         try {
-            log.info("setToken token:{}", token);
             redisTemplate.opsForValue().set(key, token, ttl);
         } catch (Exception e) {
             log.error("Failed to set token : {}", e.getMessage());
@@ -138,7 +135,6 @@ public class RedisInfrastructureServiceImpl implements RedisInfrastructureServic
     @Override
     public void deleteToken(String key) {
         try {
-            log.info("delete token:{}", key);
             redisTemplate.delete(key);
         } catch (Exception e) {
             log.error("Failed to delete token : {}", e.getMessage());
@@ -162,7 +158,6 @@ public class RedisInfrastructureServiceImpl implements RedisInfrastructureServic
     @Override
     public void setOTP(String key, String otp) {
         try {
-            log.info("setOTP OTP:{}", otp);
             redisTemplate.opsForValue().set(key, otp, OTP_TTL);
         } catch (Exception e) {
             log.error("Failed to set otp : {}", e.getMessage());
@@ -173,7 +168,6 @@ public class RedisInfrastructureServiceImpl implements RedisInfrastructureServic
     public String getString(String key) {
         try {
             Object result = redisTemplate.opsForValue().get(key);
-            log.info("getString result:{}", result);
 
             if (result == null) {
                 return null;

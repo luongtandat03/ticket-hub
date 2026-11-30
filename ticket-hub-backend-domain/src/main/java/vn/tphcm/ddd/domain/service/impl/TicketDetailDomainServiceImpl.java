@@ -17,6 +17,8 @@ import vn.tphcm.ddd.domain.model.TicketDetail;
 import vn.tphcm.ddd.domain.repository.TicketDetailRepository;
 import vn.tphcm.ddd.domain.service.TicketDetailDomainService;
 
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j(topic = "TICKET-DETAIL-DOMAIN-SERVICE")
@@ -26,5 +28,11 @@ public class TicketDetailDomainServiceImpl implements TicketDetailDomainService 
     public TicketDetail getTicketDefaultCacheVip(String id) {
         log.info("Implement Domain: {}",id);
         return ticketDetailRepository.findById(id).orElse(null);
+    }
+
+    @Override
+    public List<TicketDetail> getTicketDefaultByActivity(String id) {
+        log.info("Implement Ticket Details for id: {}", id);
+        return ticketDetailRepository.findDetailsByActivity(id);
     }
 }

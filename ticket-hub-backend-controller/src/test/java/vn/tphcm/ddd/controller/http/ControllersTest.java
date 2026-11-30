@@ -47,7 +47,7 @@ class ControllersTest {
         mvc = MockMvcBuilders.standaloneSetup(
                         new AuthenticationController(authService),
                         new PaymentController(paymentService),
-                        new TicketOrderController(orderService),
+                        new TicketOrderController(orderService, ticketService),
                         new OrderQueueController(orderMQService),
                         new TicketController(ticketService),
                         new TicketDetailController(ticketDetailService),
@@ -112,9 +112,19 @@ class ControllersTest {
 
     @Test
     void createPayment_returnsGatewayUrl() throws Exception {
-        when(paymentService.paymentOrder("OKS-1", "VNPAY")).thenReturn("https://pay/url");
+        when(paymentService.paymentOrder("OKS-1", "VNPAY", null)).thenReturn("https://pay/url");
 
         mvc.perform(post("/payment/create").param("orderNumber", "OKS-1").param("method", "VNPAY"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").value("https://pay/url"));
+    }
+
+    @Test
+    void createPayment_passesTheDiscountCodeOn() throws Exception {
+        when(paymentService.paymentOrder("OKS-1", "VNPAY", "SALE10")).thenReturn("https://pay/url");
+
+        mvc.perform(post("/payment/create").param("orderNumber", "OKS-1").param("method", "VNPAY")
+                        .param("discountCode", "SALE10"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").value("https://pay/url"));
     }
@@ -127,7 +137,7 @@ class ControllersTest {
 
     @Test
     void createPayment_paymentException_isMappedTo402() throws Exception {
-        when(paymentService.paymentOrder(any(), any())).thenThrow(new PaymentException("Payment Order Not Found"));
+        when(paymentService.paymentOrder(any(), any(), any())).thenThrow(new PaymentException("Payment Order Not Found"));
 
         mvc.perform(post("/payment/create").param("orderNumber", "OKS-1").param("method", "VNPAY"))
                 .andExpect(status().isPaymentRequired())
@@ -156,20 +166,6 @@ class ControllersTest {
     }
 
     // ---------------- TicketOrderController ----------------
-
-    @Test
-    void orderByCas_returnsServiceResult() throws Exception {
-        when(orderService.decreaseStockCAS("t1", 2)).thenReturn(true);
-
-        mvc.perform(put("/order/t1/2/cas"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data").value(true));
-    }
-
-    @Test
-    void orderByCas_nonNumericQuantity_isBadRequest() throws Exception {
-        mvc.perform(put("/order/t1/abc/cas")).andExpect(status().isBadRequest());
-    }
 
     @Test
     void placeOrderCas_success() throws Exception {
@@ -204,6 +200,17 @@ class ControllersTest {
         mvc.perform(get("/order/OKS-1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.orderNumber").value("OKS-1"));
+    }
+
+    @Test
+    void orderStats_isNotMistakenForAnOrderNumber() throws Exception {
+        // "/order/stats" must reach the stats endpoint, not "/order/{orderNumber}" with orderNumber = "stats"
+        when(orderService.monthStats("202611")).thenReturn(OrderStatsResponse.builder().month("202611").build());
+
+        mvc.perform(get("/order/stats").param("nTable", "202611"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.month").value("202611"));
+        verify(orderService, never()).findByOrderNumber(any());
     }
 
     @Test
@@ -300,12 +307,14 @@ class ControllersTest {
     }
 
     @Test
-    void getTicketsByStatus_alwaysQueriesStatusOne() throws Exception {
-        when(ticketService.getTicketsByStatus(1, 5L)).thenReturn(List.of(new TicketResponse()));
+    void getTicketsByStatus_defaultsToStatusOne() throws Exception {
+        when(ticketService.getTicketsByStatus(anyInt(), any())).thenReturn(new TicketListResponse());
 
-        mvc.perform(get("/ticket").param("version", "5"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(1));
+        mvc.perform(get("/ticket").param("version", "5")).andExpect(status().isOk());
+        mvc.perform(get("/ticket").param("status", "0")).andExpect(status().isOk());
+
+        verify(ticketService).getTicketsByStatus(1, 5L);
+        verify(ticketService).getTicketsByStatus(0, null);
     }
 
     @Test
@@ -314,14 +323,14 @@ class ControllersTest {
         detail.setId("d1");
         when(ticketDetailService.getTicketDetail("d1", 5L)).thenReturn(detail);
 
-        mvc.perform(get("/ticket/t1/detail/d1").param("version", "5"))
+        mvc.perform(get("/ticket/detail/d1").param("version", "5"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value("d1"));
     }
 
     @Test
     void getTicketDetail_withoutVersion_passesNull() throws Exception {
-        mvc.perform(get("/ticket/t1/detail/d1")).andExpect(status().isOk());
+        mvc.perform(get("/ticket/detail/d1")).andExpect(status().isOk());
 
         verify(ticketDetailService).getTicketDetail("d1", null);
     }

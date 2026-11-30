@@ -23,6 +23,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 @Repository
 @RequiredArgsConstructor
@@ -30,6 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class OrderDeductionInfraRepositoryImpl implements OrderDeductionRepository {
     private static final String TABLE_PREFIX = "tbl_ticket_order_";
     private final EntityManager entityManager;
+    private static final Pattern YEAR_MONTH = Pattern.compile("\\d{6}");
 
     @Override
     public void insertOrder(String yearMonth, TicketOrder ticketOrder) {
@@ -160,7 +162,42 @@ public class OrderDeductionInfraRepositoryImpl implements OrderDeductionReposito
                 .getResultList();
     }
 
+    @Override
+    public List<Object[]> findTicketByCustomer(String yearMonth, String userId) {
+        String tableName = genTableName(yearMonth);
+
+        if (!tableExists(tableName)) {
+            return List.of();
+        }
+
+        String sql = "SELECT * FROM " + tableName +
+                " WHERE user_id = :userId";
+
+        return entityManager.createNativeQuery(sql)
+                .setParameter("userId", userId)
+                .getResultList();
+    }
+
+    @Override
+    public List<Object[]> findDailyStats(String yearMonth) {
+        String tableName = genTableName(yearMonth);
+
+        if (!tableExists(tableName)) {
+            return List.of();
+        }
+
+        String sql = "SELECT DAY(order_date), order_status, ticket_id, COUNT(*), SUM(quantity), SUM(total_amount)" +
+                " FROM " + tableName +
+                " GROUP BY DAY(order_date), order_status, ticket_id";
+
+        return entityManager.createNativeQuery(sql).getResultList();
+    }
+
     private String genTableName(String yearMonth) {
+        if (yearMonth == null || !YEAR_MONTH.matcher(yearMonth).matches()) {
+            throw new IllegalArgumentException("Invalid yearMonth");
+        }
+
         return TABLE_PREFIX + yearMonth;
     }
 

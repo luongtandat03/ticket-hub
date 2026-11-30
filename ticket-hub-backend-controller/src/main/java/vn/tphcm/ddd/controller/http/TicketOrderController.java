@@ -13,11 +13,17 @@ package vn.tphcm.ddd.controller.http;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import vn.tphcm.ddd.application.dto.PageResponse;
+import vn.tphcm.ddd.application.dto.response.MyOrderResponse;
+import vn.tphcm.ddd.application.dto.response.OrderStatsResponse;
 import vn.tphcm.ddd.application.dto.response.PlaceOrderResponse;
 import vn.tphcm.ddd.application.dto.response.TicketOrderResponse;
 import vn.tphcm.ddd.application.service.order.TicketOrderAppService;
+import vn.tphcm.ddd.application.service.ticket.TicketAppService;
 import vn.tphcm.ddd.controller.dto.ApiResponse;
 import vn.tphcm.ddd.controller.dto.request.CreateBookingRequest;
 
@@ -32,21 +38,23 @@ import static org.springframework.http.HttpStatus.OK;
 @RequiredArgsConstructor
 public class TicketOrderController {
     private final TicketOrderAppService ticketOrderAppService;
+    private final TicketAppService ticketAppService;
 
-    @PutMapping("/{ticketId}/{quantity}/cas")
-    public ApiResponse<Boolean> orderTicketByCAS(
-            @PathVariable("ticketId") String ticketId,
-            @PathVariable("quantity") int quantity) {
-        log.info("DecreaseStockCAS ticketId={}, quantity={}", ticketId, quantity);
-        return ApiResponse.<Boolean>builder()
-                .status(OK.value())
-                .data(ticketOrderAppService.decreaseStockCAS(ticketId, quantity))
-                .message("DecreaseStockCAS successful")
-                .timestamp(System.currentTimeMillis())
-                .build();
-    }
+//    @PutMapping("/{ticketId}/{quantity}/cas")
+//    public ApiResponse<Boolean> orderTicketByCAS(
+//            @PathVariable("ticketId") String ticketId,
+//            @PathVariable("quantity") int quantity) {
+//        log.info("DecreaseStockCAS ticketId={}, quantity={}", ticketId, quantity);
+//        return ApiResponse.<Boolean>builder()
+//                .status(OK.value())
+//                .data(ticketOrderAppService.decreaseStockCAS(ticketId, quantity))
+//                .message("DecreaseStockCAS successful")
+//                .timestamp(System.currentTimeMillis())
+//                .build();
+//    }
 
     @GetMapping("/list")
+    @PreAuthorize("hasRole('ADMIN') and authentication.name == 'admin'")
     public ApiResponse<List<TicketOrderResponse>> getListTicketByUser(
             @RequestParam("nTable") String nTable
     ) {
@@ -73,6 +81,7 @@ public class TicketOrderController {
     }
 
     @GetMapping("/{startDate}/{endDate}")
+    @PreAuthorize("hasRole('ADMIN') and authentication.name == 'admin'")
     public ApiResponse<List<TicketOrderResponse>> getTicketByDateRange(
             @PathVariable("startDate") LocalDateTime startDate,
             @PathVariable("endDate") LocalDateTime endDate,
@@ -88,6 +97,7 @@ public class TicketOrderController {
     }
 
     @GetMapping("/list/page")
+    @PreAuthorize("hasRole('ADMIN') and authentication.name == 'admin'")
     public ApiResponse<PageResponse<TicketOrderResponse>> getListOrderByUserPaged(
             @RequestParam("nTable") String nTable,
             @RequestParam(value = "cursor", defaultValue = "") String cursor,
@@ -127,4 +137,39 @@ public class TicketOrderController {
                 .build();
     }
 
+    @GetMapping("/mylist")
+    public ApiResponse<List<TicketOrderResponse>> getTicketByCustomer(@RequestHeader("Authorization") String authorization, @RequestParam("yearMonth") String yearMonth) {
+        String jwt = authorization.startsWith("Bearer ") ? authorization.substring(7) : authorization;
+
+        return ApiResponse.<List<TicketOrderResponse>>builder().status(OK.value()).message("Get ticket by customer successful").data(ticketOrderAppService.findTicketByCustomer(jwt, yearMonth)).timestamp(System.currentTimeMillis()).build();
+    }
+
+    @GetMapping("/me")
+    public ApiResponse<List<MyOrderResponse>> myOrders(@RequestHeader("Authorization") String authorization) {
+
+        String jwt = authorization.startsWith("Bearer ") ? authorization.substring(7) : authorization;
+
+        return ApiResponse.ok("Get my orders success", ticketOrderAppService.findMyOrders(jwt));
+    }
+
+    @GetMapping(value = "/{orderNumber}/qr", produces = MediaType.IMAGE_PNG_VALUE)
+    public ResponseEntity<byte[]> qr(@RequestHeader("Authorization") String authorization, @PathVariable("orderNumber") String orderNumber) {
+        String jwt = authorization.startsWith("Bearer ") ? authorization.substring(7) : authorization;
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "inline; filename=\"ticket-" + orderNumber + ".png\"")
+                .body(ticketAppService.qrCode(jwt, orderNumber));
+    }
+
+    @GetMapping("/verify")
+    @PreAuthorize("hasRole('ADMIN') and authentication.name == 'admin'")
+    public ApiResponse<TicketOrderResponse> verify(@RequestParam("code") String code) {
+        return ApiResponse.ok("Valid ticket", ticketAppService.verify(code));
+    }
+
+    @GetMapping("/stats")
+    @PreAuthorize("hasRole('ADMIN') and authentication.name == 'admin'")
+    public ApiResponse<OrderStatsResponse> stats(@RequestParam("nTable") String nTable) {
+        log.info("Get order stats | {}", nTable);
+        return ApiResponse.ok("Get order stats successful", ticketOrderAppService.monthStats(nTable));
+    }
 }

@@ -1,168 +1,220 @@
 import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
-import { ShoppingCart, UserRound, Menu, X } from "lucide-react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { ArrowLeft, Menu, ShoppingCart, UserRound, X } from "lucide-react";
+import { useCart } from "../features/booking/cart";
+import { auth, useLoggedIn } from "../lib/auth";
+import { logout } from "../features/auth/api";
 
-export default function Header() {
-  const location = useLocation();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+const navLinks = [
+  { label: "Home", path: "/" },
+  { label: "Concerts", path: "/concerts" },
+  { label: "Singers", path: "/singers" },
+];
 
-  const isActive = (path: string) => {
-    return location.pathname === path;
+export default function Header({
+  transparent = false,
+}: {
+  transparent?: boolean;
+}) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { pathname } = useLocation();
+  const dark = pathname === "/";
+  const navigate = useNavigate();
+  const { items } = useCart();
+  const loggedIn = useLoggedIn();
+
+  const signOut = async () => {
+    await logout().catch(() => undefined); // the token is cleared even when the request fails
+    setMenuOpen(false);
+    navigate("/");
   };
 
-  const navLinks = [
-    { label: "Home", path: "/" },
-    { label: "Concerts", path: "/concerts" },
-    { label: "Singers", path: "/singers" },
-  ];
-
   return (
-    <header className="ticketer-header sticky top-0 z-50 w-full select-none">
-      <div className="w-full max-w-7xl mx-auto px-4 sm:px-8 lg:px-12 h-[72px] sm:h-[76px] flex items-center justify-between">
-        {/* Left Section: Navigation Links (Desktop) & Hamburger (Mobile) */}
-        <div className="flex-1 flex items-center justify-start">
-          {/* Mobile Menu Button */}
+    <header
+      className={`relative z-20
+      ${
+        dark
+          ? "bg-navy bg-[radial-gradient(ellipse_620px_95px_at_50%_0,#1b1e65,transparent)] text-white"
+          : transparent
+            ? "text-ink"
+            : "bg-white text-ink"
+      }`}
+    >
+      <div className="mx-auto flex h-18 w-full max-w-316 items-center px-4 md:h-30">
+        <div className="flex flex-1 items-center">
           <button
             type="button"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden text-[#c5b8e8] hover:text-white p-2 -ml-2 rounded-lg transition-colors focus:outline-none"
+            onClick={() => setMenuOpen((open) => !open)}
+            className="-ml-2 p-2 md:hidden"
             aria-label="Toggle navigation menu"
+            aria-expanded={menuOpen}
           >
-            {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
+            {menuOpen ? <X size={24} /> : <Menu size={24} />}
           </button>
-
-          {/* Desktop Nav Items */}
-          <nav className="hidden md:flex items-center gap-7 lg:gap-9">
-            {navLinks.map((item) => {
-              const active = isActive(item.path);
-              return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  className={`text-[15px] tracking-wide transition-colors duration-200 ${
-                    active
-                      ? "text-white font-semibold"
-                      : "text-[#c3b7e4] hover:text-white font-medium"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
+          <nav className="hidden items-center gap-8 md:flex">
+            {navLinks.map((item) => (
+              <NavLink
+                key={item.path}
+                to={item.path}
+                end
+                className={({ isActive }) =>
+                  `text-base ${isActive && !dark ? "underline underline-offset-4" : ""} `
+                }
+              >
+                {item.label}
+              </NavLink>
+            ))}
           </nav>
         </div>
 
-        {/* Center Section: TICKETER Brand Logo */}
-        <div className="flex-shrink-0 flex items-center justify-center">
-          <Link
-            to="/"
-            className="flex items-center group transition-transform duration-200 hover:scale-[1.03]"
-            aria-label="TICKETER Trang chủ"
-          >
-            <img
-              src="/logo.png"
-              alt="TICKETER"
-              className="h-6 sm:h-7 md:h-[29px] w-auto object-contain brightness-0 invert drop-shadow-[0_2px_8px_rgba(255,255,255,0.18)] select-none"
-            />
-          </Link>
-        </div>
+        <Link to="/" aria-label="Ticketer home" className="shrink-0">
+          <img
+            src="/logo.png"
+            alt="TICKETER"
+            className={`h-7 w-auto  md:h-10 ${dark ? "brightness-0 invert" : ""}`}
+          />
+        </Link>
 
-        {/* Right Section: Shopping Cart & Login/Register Button */}
-        <div className="flex-1 flex items-center justify-end gap-5 sm:gap-7">
-          {/* Shopping Cart Icon */}
+        <div className="flex flex-1 items-center justify-end gap-6">
           <Link
             to="/cart"
-            className="text-white hover:text-white/80 transition-all duration-200 hover:scale-110 active:scale-95 p-1 flex items-center justify-center focus:outline-none"
-            aria-label="Giỏ hàng"
+            aria-label={`Cart, ${items.length} tickets`}
+            className={`relative ${
+              dark
+                ? "text-white/80 hover:text-white"
+                : "text-ink hover:text-navy"
+            }`}
           >
-            <ShoppingCart size={23} strokeWidth={1.8} className="text-white" />
-          </Link>
-
-          {/* Login/Register Pill Box */}
-          <div
-            className="login-register-box flex items-center gap-2 px-4 py-1.5 sm:px-5 sm:py-2 rounded-full select-none"
-            aria-label="Đăng nhập hoặc đăng ký"
-          >
-            <UserRound
-              size={17}
-              strokeWidth={2.2}
-              className="text-[#6d28d9] flex-shrink-0"
+            <ShoppingCart
+              size={38}
+              strokeWidth={1.5}
+              className="size-7 md:size-9.5"
             />
-            <div className="flex items-center gap-1.5 text-[13.5px] sm:text-[14px] font-semibold text-[#6d28d9] tracking-tight whitespace-nowrap ">
-              <Link
-                to="/login"
-                className="hover:underline underline-offset-4 decoration-2 decoration-[#6d28d9] transition-colors cursor-pointer hover:scale-[1.1]"
+            {items.length > 0 && (
+              <span className="absolute right-0 -bottom-0.5 grid size-4 place-items-center rounded-full bg-[#c80000] text-[9px] text-white">
+                {items.length}
+              </span>
+            )}
+          </Link>
+          {loggedIn ? (
+            // <details> opens the account menu without extra state; the key closes it again after navigating,
+            // onBlur when the focus leaves it (a click elsewhere)
+            <details
+              key={pathname}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget))
+                  event.currentTarget.removeAttribute("open");
+              }}
+              className="relative hidden sm:block"
+            >
+              <summary
+                className={`flex h-10 w-45 cursor-pointer list-none items-center justify-center gap-2 rounded-[10px] border text-[15px] ${
+                  dark ? "border-white text-white" : "border-brand text-brand"
+                }`}
               >
-                Login
-              </Link>
-              <span className="text-[#6d28d9]/60 select-none">/</span>
-              <Link
-                to="/register"
-                className="hover:underline underline-offset-4 decoration-2 decoration-[#6d28d9] transition-colors cursor-pointer hover:scale-[1.1]"
-              >
-                Register
-              </Link>
-            </div>
-          </div>
+                <UserRound size={16} />
+                My Account
+              </summary>
+              <div className="absolute right-0 z-30 mt-0.5 flex w-45 flex-col rounded-b-[10px] bg-[#e7e7e7] py-4 text-base text-ink shadow-md">
+                <Link to="/account" className="px-6 py-2.5 hover:text-brand">
+                  My Hub
+                </Link>
+                <Link
+                  to="/account/settings"
+                  className="px-6 py-2.5 hover:text-brand"
+                >
+                  Setting
+                </Link>
+                {auth.isAdmin() && (
+                  <Link
+                    to="/admin/manager"
+                    className="px-6 py-2.5 hover:text-brand"
+                  >
+                    Dashboard
+                  </Link>
+                )}
+
+                {auth.isAdmin() && (
+                  <Link
+                    to="/admin/manager"
+                    onClick={() => setMenuOpen(false)}
+                    className="py-1 sm:hidden"
+                  >
+                    Dashboard
+                  </Link>
+                )}
+
+                <button
+                  type="button"
+                  onClick={signOut}
+                  className="cursor-pointer px-6 py-2.5 text-left hover:text-brand"
+                >
+                  Sign out
+                </button>
+              </div>
+            </details>
+          ) : (
+            <Link
+              to="/login"
+              className={`hidden h-10 w-45 items-center justify-center gap-3.5 rounded-[10px] text-[15px] sm:flex ${
+                dark ? "bg-white text-brand" : "bg-brand text-white"
+              }`}
+            >
+              <UserRound size={16} />
+              Login/Register
+            </Link>
+          )}
         </div>
       </div>
 
-      {/* Mobile Drawer Menu */}
-      {mobileMenuOpen && (
-        <div className="md:hidden border-t border-white/10 bg-[#0c0824]/98 backdrop-blur-2xl px-6 py-5 shadow-2xl animate-in fade-in slide-in-from-top-2 duration-200">
-          <nav className="flex flex-col gap-4">
-            {navLinks.map((item) => (
+      {menuOpen && (
+        <nav className="flex flex-col gap-4 border-t border-white/10 px-6 py-5 md:hidden">
+          {navLinks.map((item) => (
+            <NavLink
+              key={item.path}
+              to={item.path}
+              end
+              onClick={() => setMenuOpen(false)}
+              className="py-1"
+            >
+              {item.label}
+            </NavLink>
+          ))}
+          {loggedIn ? (
+            <>
               <Link
-                key={item.path}
-                to={item.path}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`text-[15px] py-1.5 transition-colors ${
-                  isActive(item.path)
-                    ? "text-white font-semibold"
-                    : "text-[#c3b7e4] hover:text-white font-medium"
-                }`}
+                to="/account"
+                onClick={() => setMenuOpen(false)}
+                className="py-1 sm:hidden"
               >
-                {item.label}
+                My Hub
               </Link>
-            ))}
-
-            <div className="pt-4 mt-2 border-t border-white/10 flex items-center justify-between">
               <Link
-                to="/cart"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-2 text-white text-sm py-1 hover:text-purple-200 transition-colors"
+                to="/account/settings"
+                onClick={() => setMenuOpen(false)}
+                className="py-1 sm:hidden"
               >
-                <ShoppingCart size={19} />
-                <span>Giỏ hàng</span>
+                Setting
               </Link>
-
-              <div className="login-register-box flex items-center gap-2 px-3.5 py-1.5 rounded-full">
-                <UserRound
-                  size={15}
-                  strokeWidth={2.2}
-                  className="text-[#6d28d9] flex-shrink-0"
-                />
-                <div className="flex items-center gap-1 text-xs font-semibold text-[#6d28d9]">
-                  <Link
-                    to="/login"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="hover:underline underline-offset-4 decoration-2 decoration-[#6d28d9] transition-colors cursor-pointer hover:scale-[1.1]"
-                  >
-                    Login
-                  </Link>
-                  <span className="text-[#6d28d9]/60 select-none">/</span>
-                  <Link
-                    to="/register"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="hover:underline underline-offset-4 decoration-2 decoration-[#6d28d9] transition-colors cursor-pointer hover:scale-[1.1]"
-                  >
-                    Register
-                  </Link>
-                </div>
-              </div>
-            </div>
-          </nav>
-        </div>
+              <button
+                type="button"
+                onClick={signOut}
+                className="h-10 rounded-[10px] border border-current text-[15px] sm:hidden"
+              >
+                Sign out
+              </button>
+            </>
+          ) : (
+            <Link
+              to="/login"
+              onClick={() => setMenuOpen(false)}
+              className="flex h-10 items-center justify-center gap-3.5 rounded-[10px] bg-white text-[15px] text-brand sm:hidden"
+            >
+              <ArrowLeft size={14} strokeWidth={1.75} />
+              Login/Register
+            </Link>
+          )}
+        </nav>
       )}
     </header>
   );

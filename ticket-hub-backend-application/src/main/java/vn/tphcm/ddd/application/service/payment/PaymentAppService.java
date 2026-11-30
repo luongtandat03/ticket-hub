@@ -18,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 
 public interface PaymentAppService {
-    String paymentOrder(String orderNumber, String method) throws UnsupportedEncodingException;
+    String paymentOrder(String orderNumber, String method, String discountCode) throws UnsupportedEncodingException;
     Map<String, String> handleVnPayIPN(Map<String, String> request);
     List<PaymentResponse> findAll();
     int reconcileStuckPayment(long expiredTime, int limit);

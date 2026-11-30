@@ -32,4 +32,7 @@ public interface OrderDeductionRepository {
 
     List<String> findExpiredPendingOrderNumbers(String yearMonth, LocalDateTime createdBefore, int limit);
 
+    List<Object[]> findTicketByCustomer(String yearMonth, String userId);
+
+    List<Object[]> findDailyStats(String yearMonth);
 }

@@ -14,4 +14,5 @@ import java.time.LocalDateTime;
  */
 public interface IdempotencyKeyRepository {
     boolean tryInsert(String token, LocalDateTime expiresAt);
+    void delete(String token);
 }

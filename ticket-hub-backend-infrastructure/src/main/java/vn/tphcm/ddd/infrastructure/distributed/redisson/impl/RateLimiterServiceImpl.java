@@ -53,4 +53,13 @@ public class RateLimiterServiceImpl implements RateLimiterService {
             return new Result(true, limit, 0);
         }
     }
+
+    @Override
+    public void reset(String key) {
+        try {
+            stringRedisTemplate.delete("RATELIMIT:" + key);
+        } catch (Exception e) {
+            log.error("Rate limiter unavailable, cannot reset. Key={}", key, e);
+        }
+    }
 }

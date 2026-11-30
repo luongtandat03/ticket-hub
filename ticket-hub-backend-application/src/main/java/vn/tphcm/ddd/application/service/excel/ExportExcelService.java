@@ -12,6 +12,7 @@ package vn.tphcm.ddd.application.service.excel;
 
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Service;
+import vn.tphcm.ddd.application.dto.response.ExportJobResponse;
 
 import java.io.IOException;
 
@@ -20,4 +21,10 @@ public interface ExportExcelService {
     void exportData(HttpServletResponse response, String nTable) throws IOException;
 
     void exportDataWithThread(HttpServletResponse response, String nTable) throws IOException;
+
+    ExportJobResponse requestExport(String yearMonth);
+
+    ExportJobResponse getExportJob(String jobId);
+
+    void exportToStorage(String jobId, String yearMonth);
 }

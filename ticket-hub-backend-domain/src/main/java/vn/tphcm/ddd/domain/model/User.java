@@ -40,6 +40,7 @@ public class User extends AbstractEntity<String> implements UserDetails {
 
     private String password;
 
+    @Builder.Default
     private int status = 0;
 
     @ManyToMany(fetch = FetchType.LAZY)

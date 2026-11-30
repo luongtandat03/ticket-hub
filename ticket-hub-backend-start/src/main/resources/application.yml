@@ -6,8 +6,16 @@ server:
   forward-headers-strategy: native
 
 spring:
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../.env[.properties]
   application:
     name: ticket-hub-backend
+  servlet:
+    multipart:
+      max-file-size: 8MB
+      max-request-size: 8MB
   datasource:
     hikari:
       maximum-pool-size: 100
@@ -25,11 +33,11 @@ spring:
     show-sql: false
     hibernate:
       ddl-auto: none
-#    properties:
-#      hibernate:
-#        format_sql: true
-#        use_sql_comments: true
-#    open-in-view: false
+  #    properties:
+  #      hibernate:
+  #        format_sql: true
+  #        use_sql_comments: true
+  #    open-in-view: false
 
   mail:
     port: 587
@@ -61,7 +69,7 @@ spring:
           max-active: 10
           max-idle: 5
           min-idle: 5
-#          max-wait: -1ms
+      #          max-wait: -1ms
       connect-timeout: 30000
   threads:
     virtual:
@@ -71,14 +79,33 @@ spring:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        max.block.ms: 5000
     consumer:
       group-id: order-consumer-group
       auto-offset-reset: earliest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.ErrorHandlingDeserializer
       properties:
+        spring.deserializer.value.delegate.class: org.springframework.kafka.support.serializer.JsonDeserializer
         spring.json.trusted.packages: "vn.tphcm.ddd.infrastructure.mq.*"
       max-poll-records: 100
+
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${CLIENT_ID}
+            client-secret: ${CLIENT_SECRET}
+
+app:
+  oauth:
+    google:
+      redirect-uri: ${GOOGLE_REDIRECT_URI}
+
+ticket:
+  qr-secret: ${TICKET_QR_SECRET}
 
 resilience4j:
   circuitbreaker:
@@ -87,7 +114,7 @@ resilience4j:
         registerHealthIndicator: true
         slidingWindowSize: 10
         permittedNumberOfCallsInHalfOpenState: 3
-      #        slidingWindowType: TIME_BASED
+        #        slidingWindowType: TIME_BASED
         minimumNumberOfCalls: 5
         waitDurationInOpenState: 5s
         failureRateThreshold: 50
@@ -98,7 +125,7 @@ resilience4j:
       backendA:
         limitForPeriod: 2
         limitRefreshPeriod: 10s
-        timeoutDuration:  0
+        timeoutDuration: 0
         registerHealthIndicator: true
         eventConsumerBufferSize: 100
       backendB:
@@ -120,11 +147,18 @@ vnp:
   secretKey: ${SECRET_KEY}
   url: ${VNP_URL}
   ip: ${IP}
-  returnUrl: http://${IP}:${BACKEND_IP}/payment/callback
+  returnUrl: ${FRONTEND_URL}/payment/callback
   apiUrl: ${VNP_API_URL}
 
 frontend:
   url: ${FRONTEND_URL}
+
+aws:
+  region: ${AWS_REGION}
+  access-key-id: ${AWS_ACCESS_KEY_ID:}
+  secret-access-key: ${AWS_SECRET_ACCESS_KEY:}
+  s3:
+    bucket: ${AWS_S3_BUCKET}
 
 management:
   health:
@@ -134,14 +168,15 @@ management:
     web:
       exposure:
         include:
-          - '*'
+          - health
+          - prometheus
   endpoint:
     health:
-      show-details: always
+      show-details: never
     prometheus:
       enabled: true
 logging:
   level:
-    root: warn
-    web: warn
+    root: info
+    web: info
     sql: warn
