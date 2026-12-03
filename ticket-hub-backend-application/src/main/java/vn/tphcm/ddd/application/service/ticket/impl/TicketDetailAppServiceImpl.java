@@ -18,8 +18,6 @@ import vn.tphcm.ddd.application.dto.response.TicketDetailResponse;
 import vn.tphcm.ddd.application.service.ticket.TicketDetailAppService;
 import vn.tphcm.ddd.application.service.ticket.cache.TicketDetailCacheService;
 
-import java.util.List;
-
 @Service
 @RequiredArgsConstructor
 @Slf4j(topic = "TICKET-DETAIL-APP-SERVICE")

@@ -1,9 +1,10 @@
 import { useSearchParams } from "react-router-dom";
 import { ChevronDown, Search } from "lucide-react";
-import { posts } from "../../data/blog";
 import PageBanner from "../../components/PageBanner";
 import PostCard from "../../components/PostCard";
 import SearchForm from "../../components/SearchForm";
+import { errorMessage } from "../../lib/api";
+import { usePosts } from "./api";
 import PopularPosts from "./components/PopularPosts";
 
 export default function BlogListPage() {
@@ -19,9 +20,8 @@ export default function BlogListPage() {
     setParams(next);
   };
 
-  const shown = posts
-    .filter((post) => post.title.toLowerCase().includes(query.toLowerCase()))
-    .toSorted((a, b) => (sort ? (sort === "oldest" ? 1 : -1) * (Date.parse(a.date) - Date.parse(b.date)) : 0));
+  const posts = usePosts(query, sort);
+  const shown = posts.data?.pages.flatMap((page) => page.content) ?? [];
 
   return (
     <>
@@ -54,10 +54,28 @@ export default function BlogListPage() {
 
         <div className="mt-[56px] grid grid-cols-1 gap-x-4 gap-y-[72px] sm:grid-cols-2 lg:grid-cols-4">
           {shown.map((post) => (
-            <PostCard key={post.id} post={post} className="w-full" />
+            <PostCard key={post.slug} post={post} className="w-full" />
           ))}
         </div>
-        {shown.length === 0 && <p className="mt-10 text-center text-body">No posts match your search.</p>}
+        {posts.isPending && <p className="mt-10 text-center text-body">Loading...</p>}
+        {posts.isError && (
+          <p role="alert" className="mt-10 text-center text-[#b70404]">
+            {errorMessage(posts.error)}
+          </p>
+        )}
+        {posts.isSuccess && shown.length === 0 && <p className="mt-10 text-center text-body">No posts match your search.</p>}
+        {posts.hasNextPage && (
+          <div className="mt-14 flex justify-center">
+            <button
+              type="button"
+              onClick={() => posts.fetchNextPage()}
+              disabled={posts.isFetchingNextPage}
+              className="h-12 w-48 cursor-pointer rounded-xl border border-brand text-[15px] text-brand hover:bg-lavender disabled:opacity-60"
+            >
+              {posts.isFetchingNextPage ? "Loading..." : "View More"}
+            </button>
+          </div>
+        )}
       </div>
 
       <PopularPosts />

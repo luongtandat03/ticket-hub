@@ -1,13 +1,13 @@
 import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { Pencil, Star } from "lucide-react";
-import { reviewRows, type Review } from "../data/landing";
+import { useReviews, type ReviewItem } from "../features/reviews/api";
 import ReviewCard from "./ReviewCard";
 import ReviewDialog from "./ReviewDialog";
 import SectionHeading from "./SectionHeading";
 import { useCarousel } from "./useCarousel";
 
-function ReviewRow({ reviews }: { reviews: Review[] }) {
+function ReviewRow({ reviews }: { reviews: ReviewItem[] }) {
   const { ref } = useCarousel(reviews.length);
 
   return (
@@ -26,6 +26,9 @@ function ReviewRow({ reviews }: { reviews: Review[] }) {
 
 export default function Testimonials() {
   const reviewDialog = useRef<HTMLDialogElement>(null);
+  // the 9 newest approved reviews, in two rows like the design
+  const reviews = useReviews(9).data?.pages[0]?.content ?? [];
+  const rows = [reviews.slice(0, 5), reviews.slice(5)].filter((row) => row.length > 0);
 
   return (
     <section className="pt-[95px]">
@@ -40,7 +43,7 @@ export default function Testimonials() {
         }
       />
       <div className="mt-[42px] flex flex-col gap-8">
-        {reviewRows.map((row) => (
+        {rows.map((row) => (
           <ReviewRow key={row[0].id} reviews={row} />
         ))}
       </div>

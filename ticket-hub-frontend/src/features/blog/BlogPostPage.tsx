@@ -1,39 +1,53 @@
+import axios from "axios";
 import { useParams } from "react-router-dom";
 import { ChevronDown } from "lucide-react";
-import { articles, findPost } from "../../data/blog";
 import Missing from "../../components/Missing";
+import { errorMessage } from "../../lib/api";
+import { postDate, usePost } from "./api";
 import PopularPosts from "./components/PopularPosts";
 import SubscribeBox from "./components/SubscribeBox";
 
 export default function BlogPostPage() {
   const { postId = "" } = useParams();
-  const post = findPost(postId);
-  if (!post) return <Missing text="This post does not exist." to="/blog" link="Back to the blog" />;
+  const { data: post, isPending, error } = usePost(postId);
 
-  // only some posts have a full text yet; the others show their excerpt
-  const article = articles[post.id];
+  if (isPending) return <p className="mx-auto max-w-316 px-4 py-24 text-body">Loading...</p>;
+  if (error) {
+    return axios.isAxiosError(error) && error.response?.status === 404 ? (
+      <Missing text="This post does not exist." to="/blog" link="Back to the blog" />
+    ) : (
+      <p role="alert" className="mx-auto max-w-316 px-4 py-24 text-[#b70404]">
+        {errorMessage(error)}
+      </p>
+    );
+  }
+
+  // posts without a full text show their excerpt only
+  const sections = post.sections ?? [];
 
   return (
     <>
       <section className="bg-paper">
         <div className="mx-auto flex max-w-316 flex-col-reverse gap-8 px-4 py-14 lg:flex-row lg:items-end lg:justify-between">
           <div className="lg:max-w-[594px]">
-            <h1 className="text-[28px] leading-9 text-ink">{article?.title ?? post.title}</h1>
-            {article && <p className="mt-6 text-[22px] leading-7 text-ink">{article.subtitle}</p>}
-            <p className="mt-[42px] text-[13px] leading-[19px] text-body">{article?.intro ?? post.excerpt}</p>
+            <h1 className="text-[28px] leading-9 text-ink">{post.title}</h1>
+            {post.subtitle && <p className="mt-6 text-[22px] leading-7 text-ink">{post.subtitle}</p>}
+            <p className="mt-[42px] text-[13px] leading-[19px] text-body">{post.excerpt}</p>
           </div>
-          <img
-            src={article?.cover ?? post.image}
-            alt=""
-            className="aspect-[616/483] w-full rounded-lg object-cover lg:w-154 lg:shrink-0"
-          />
+          {post.coverUrl && (
+            <img
+              src={post.coverUrl}
+              alt=""
+              className="aspect-[616/483] w-full rounded-lg object-cover lg:w-154 lg:shrink-0"
+            />
+          )}
         </div>
       </section>
 
-      {article && (
+      {sections.length > 0 && (
         <div className="mx-auto flex max-w-316 flex-col gap-16 px-4 pt-[94px] lg:flex-row lg:items-start lg:justify-between">
           <article className="flex flex-col gap-[90px] lg:w-179">
-            {article.sections.map((section) => (
+            {sections.map((section) => (
               <section key={section.id} id={section.id} className="scroll-mt-6">
                 <h2 className="text-xl leading-6 text-ink">{section.title}</h2>
                 {section.date && <p className="mt-3 text-base text-ink">{section.date}</p>}
@@ -51,16 +65,16 @@ export default function BlogPostPage() {
 
           <aside className="lg:sticky lg:top-6 lg:w-100">
             <div className="flex items-center gap-2.5">
-              <img src={post.avatar} alt="" className="size-[52px] rounded-full object-cover" />
+              {post.authorAvatar && <img src={post.authorAvatar} alt="" className="size-[52px] rounded-full object-cover" />}
               <div>
-                <p className="text-base text-ink">{post.author}</p>
+                <p className="text-base text-ink">{post.authorName}</p>
                 <p className="mt-0.5 text-[13px] text-body">
-                  {post.date}. {post.readMinutes} min
+                  {postDate(post.publishedAt)}. {post.readMinutes} min
                 </p>
               </div>
             </div>
             <nav aria-label="Contents" className="mt-[18px]">
-              {article.sections.map((section) => (
+              {sections.map((section) => (
                 <a
                   key={section.id}
                   href={`#${section.id}`}

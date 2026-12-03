@@ -30,6 +30,7 @@ const routes = createBrowserRouter([
       { path: "singers", lazy: page(() => import("../features/singers/SingersPage.tsx")) },
       { path: "blog", lazy: page(() => import("../features/blog/BlogListPage.tsx")) },
       { path: "blog/:postId", lazy: page(() => import("../features/blog/BlogPostPage.tsx")) },
+      { path: "reviews", lazy: page(() => import("../features/reviews/ReviewsPage.tsx")) },
       { path: "faq", lazy: page(() => import("../pages/FaqPage.tsx")) },
       { path: "contact", lazy: page(() => import("../pages/ContactPage.tsx")) },
       {

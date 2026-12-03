@@ -40,7 +40,7 @@ public class OutboxPublisherJob {
     private final OutboxEventRepository outboxEventRepository;
     private final KafkaOrderProducer kafkaOrderProducer;
     private final PlaceOrderOutboxHandler placeOrderOutboxHandler;
-    private final EmailOutboxHandler emailOutboxHandler;
+    // private final EmailOutboxHandler emailOutboxHandler;
     private final JobLock jobLock;
 
     /**

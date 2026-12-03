@@ -53,9 +53,9 @@ public class ExportExcelServiceImpl implements ExportExcelService {
     private static final int PAGE_SIZE = 1000;
     private static final Duration LINK_VALID_FOR = Duration.ofMinutes(15);
 
-    private static final String XLS_CONTENT_TYPE = "applcation/vnd.ms-excel";
+    // private static final String XLS_CONTENT_TYPE = "applcation/vnd.ms-excel";
     private static final String XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=UTF-8";
-    private static final String CSV_CONTENT_TYPE = "text/csv";
+    // private static final String CSV_CONTENT_TYPE = "text/csv";
 
     @Override
     public void exportData(HttpServletResponse response, String nTable) throws IOException {
@@ -66,7 +66,8 @@ public class ExportExcelServiceImpl implements ExportExcelService {
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=utf-8");
         response.setHeader("Content-Disposition", "attachment;filename*=utf-8''" + fileNameExport);
 
-        ExcelWriterBuilder excelWriterBuilder = EasyExcelFactory.write(response.getOutputStream(), TicketOrderResponse.class);
+        ExcelWriterBuilder excelWriterBuilder = EasyExcelFactory.write(response.getOutputStream(),
+                TicketOrderResponse.class);
         excelWriterBuilder.registerWriteHandler(new WriteHandler() {
         }).excelType(ExcelTypeEnum.XLSX).sheet().doWrite(list);
     }
@@ -108,7 +109,9 @@ public class ExportExcelServiceImpl implements ExportExcelService {
         try {
             file = Files.createTempFile("orders-" + yearMonth + "-", ".xlsx");
 
-            try (OutputStream out = Files.newOutputStream(file); ExcelWriter writer = EasyExcelFactory.write(out, TicketOrderResponse.class).excelType(ExcelTypeEnum.XLSX).build()) {
+            try (OutputStream out = Files.newOutputStream(file);
+                    ExcelWriter writer = EasyExcelFactory.write(out, TicketOrderResponse.class)
+                            .excelType(ExcelTypeEnum.XLSX).build()) {
                 WriteSheet sheet = EasyExcelFactory.writerSheet("orders " + yearMonth).build();
                 String cursor = null;
                 PageResponse<TicketOrderResponse> page;

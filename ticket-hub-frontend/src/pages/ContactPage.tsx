@@ -5,6 +5,7 @@ import { Mail, PhoneCall } from "lucide-react";
 import { z } from "zod";
 import SectionHeading from "../components/SectionHeading";
 import TextField from "../components/form/TextField";
+import { errorMessage, postData } from "../lib/api";
 
 const EMAIL = "Ticketer@gmail.com";
 const PHONE = "+1-235678354";
@@ -17,29 +18,37 @@ const socials = [
 ];
 
 const contactSchema = z.object({
-  name: z.string().trim().min(1, "Please enter your name"),
+  // same limits as ContactRequest in the backend
+  name: z.string().trim().min(1, "Please enter your name").max(100, "Please keep the name under 100 characters"),
   email: z.email("Enter a valid email address"),
-  phone: z.string().trim().regex(/^$|^[+\d][\d\s().-]{5,}$/, "Enter a valid phone number"),
-  message: z.string().trim().min(10, "Please write at least 10 characters"),
+  phone: z.string().trim().regex(/^$|^[+\d][\d\s().-]{5,19}$/, "Enter a valid phone number"),
+  message: z.string().trim().min(10, "Please write at least 10 characters").max(2000, "Please keep it under 2000 characters"),
 });
 type ContactValues = z.infer<typeof contactSchema>;
 
 export default function ContactPage() {
-  const [opened, setOpened] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [serverError, setServerError] = useState<string>();
   const {
     register: field,
     handleSubmit,
-    formState: { errors },
+    reset,
+    formState: { errors, isSubmitting },
   } = useForm<ContactValues>({
     resolver: zodResolver(contactSchema),
     defaultValues: { name: "", email: "", phone: "", message: "" },
   });
 
-  // shortcut: there is no contact API yet, so Send opens the visitor's email app with the message filled in
-  const send = ({ name, email, phone, message }: ContactValues) => {
-    const body = `${message}\n\n${name}\n${email}${phone ? `\n${phone}` : ""}`;
-    window.location.assign(`mailto:${EMAIL}?subject=${encodeURIComponent(`Message from ${name}`)}&body=${encodeURIComponent(body)}`);
-    setOpened(true);
+  const send = async (values: ContactValues) => {
+    setSent(false);
+    setServerError(undefined);
+    try {
+      await postData<null>("/contact", values);
+      reset();
+      setSent(true);
+    } catch (err) {
+      setServerError(errorMessage(err));
+    }
   };
 
   return (
@@ -93,10 +102,20 @@ export default function ContactPage() {
               }`}
             />
             {errors.message && <p className="mt-2 text-sm text-[#b70404]">{errors.message.message}</p>}
-            <button className="mt-6 h-12 w-full cursor-pointer rounded-xl bg-brand text-sm text-white hover:bg-[#1f2173]">Send</button>
-            {opened && (
-              <p role="status" className="mt-3 text-sm text-body">
-                Your email app opened with the message ready to send. If nothing happened, write to {EMAIL}.
+            <button
+              disabled={isSubmitting}
+              className="mt-6 h-12 w-full cursor-pointer rounded-xl bg-brand text-sm text-white hover:bg-[#1f2173] disabled:opacity-60"
+            >
+              {isSubmitting ? "Sending..." : "Send"}
+            </button>
+            {sent && (
+              <p role="status" className="mt-3 text-sm text-brand">
+                Thanks! We got your message and will answer by email.
+              </p>
+            )}
+            {serverError && (
+              <p role="alert" className="mt-3 text-sm text-[#b70404]">
+                {serverError}
               </p>
             )}
           </form>

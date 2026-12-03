@@ -63,6 +63,18 @@ export const releaseHold = (holdId: string) => http.delete(`/holds/${holdId}`);
 /** Turns the hold into an order waiting for payment (5 minutes). */
 export const bookHold = (holdId: string) => postData<SeatBookingResponse>(`/holds/${holdId}/order`);
 
-/** The VNPay page to send the buyer to. */
-export const createPayment = (orderNumber: string) =>
-  postData<string>("/payment/create", undefined, { orderNumber, method: "VNPAY" });
+/** The VNPay page to send the buyer to; a discount code is taken off the amount VNPay asks for. */
+export const createPayment = (orderNumber: string, discountCode?: string) =>
+  postData<string>("/payment/create", undefined, { orderNumber, method: "VNPAY", discountCode });
+
+/** DiscountResponse: what a code takes off an amount */
+export interface DiscountQuote {
+  code: string;
+  percentOff: number;
+  discount: number;
+  total: number;
+}
+
+/** Preview only: the code is used up when the payment is created. */
+export const checkDiscount = (code: string, amount: number) =>
+  postData<DiscountQuote>("/discounts/check", { code, amount });

@@ -3,6 +3,8 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Star, X } from "lucide-react";
 import { z } from "zod";
+import { submitReview } from "../features/reviews/api";
+import { errorMessage } from "../lib/api";
 import TextField from "./form/TextField";
 
 const reviewSchema = z.object({
@@ -18,27 +20,36 @@ const error = "mt-2 text-sm text-[#b70404]";
 /** "Leave a comment for us!" modal (home page); open it with `ref.current.showModal()`. */
 export default function ReviewDialog({ ref }: { ref: Ref<HTMLDialogElement> }) {
   const [sent, setSent] = useState(false);
+  const [serverError, setServerError] = useState<string>();
   const {
     register: field,
     handleSubmit,
     setValue,
     reset,
     control,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<ReviewValues>({
     resolver: zodResolver(reviewSchema),
     defaultValues: { rating: 0, name: "", email: "", comment: "" },
   });
   const rating = useWatch({ control, name: "rating" });
 
-  // shortcut: there is no review API yet, so the review is not stored; POST it here once the backend can save reviews
-  const send = () => setSent(true);
+  const send = async (values: ReviewValues) => {
+    setServerError(undefined);
+    try {
+      await submitReview(values);
+      setSent(true);
+    } catch (err) {
+      setServerError(errorMessage(err));
+    }
+  };
 
   return (
     <dialog
       ref={ref}
       onClose={() => {
         setSent(false);
+        setServerError(undefined);
         reset();
       }}
       onClick={(event) => {
@@ -61,6 +72,7 @@ export default function ReviewDialog({ ref }: { ref: Ref<HTMLDialogElement> }) {
           <div role="status" className="text-center">
             <Star size={36} strokeWidth={1.25} className="mx-auto fill-[#1abd8c] text-ink" />
             <p className="mt-3 w-58 text-base text-ink">Thank you for submitting your review</p>
+            <p className="mt-1 w-58 text-sm text-body">It shows here once we have read it.</p>
           </div>
         ) : (
           <form onSubmit={handleSubmit(send)} noValidate className="mx-auto max-w-74">
@@ -98,7 +110,17 @@ export default function ReviewDialog({ ref }: { ref: Ref<HTMLDialogElement> }) {
               }`}
             />
             {errors.comment && <p className={error}>{errors.comment.message}</p>}
-            <button className="mt-6 h-10 w-full cursor-pointer rounded-xl bg-brand text-sm text-white hover:bg-[#1f2173]">Send</button>
+            {serverError && (
+              <p role="alert" className={error}>
+                {serverError}
+              </p>
+            )}
+            <button
+              disabled={isSubmitting}
+              className="mt-6 h-10 w-full cursor-pointer rounded-xl bg-brand text-sm text-white hover:bg-[#1f2173] disabled:opacity-60"
+            >
+              {isSubmitting ? "Sending..." : "Send"}
+            </button>
           </form>
         )}
       </div>

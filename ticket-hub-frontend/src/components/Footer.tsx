@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Mail } from "lucide-react";
+import { useNewsletter } from "../lib/newsletter";
 
 const ICONS = "/images/landing/icons";
 
@@ -17,15 +17,7 @@ const socials = [
 ];
 
 export default function Footer() {
-  const [email, setEmail] = useState("");
-  const [joined, setJoined] = useState(false);
-
-  // shortcut: no mailing-list API yet, so this only confirms locally; post to the backend when it exists
-  const join = (event: FormEvent) => {
-    event.preventDefault();
-    setJoined(true);
-    setEmail("");
-  };
+  const newsletter = useNewsletter();
 
   return (
     <footer className="relative border-t border-[#f3f3f3] bg-white">
@@ -65,28 +57,35 @@ export default function Footer() {
 
         <div className="mt-12 flex flex-col gap-8 border-y border-[#e6e6e6] py-14 lg:flex-row lg:items-start lg:justify-between">
           <p className="max-w-[440px] text-2xl leading-[30px] text-body">Join our mailing list to stay in the loop with our...</p>
-          <form onSubmit={join} className="w-full lg:w-[474px]">
+          <form onSubmit={newsletter.submit} className="w-full lg:w-[474px]">
             <label className="flex h-14 items-center gap-2.5 rounded-xl border border-line pr-2 pl-4 focus-within:border-brand">
               <Mail size={18} strokeWidth={1.5} className="shrink-0 text-ink" />
               <input
                 type="email"
                 required
-                value={email}
-                onChange={(event) => {
-                  setEmail(event.target.value);
-                  setJoined(false);
-                }}
+                value={newsletter.email}
+                onChange={(event) => newsletter.change(event.target.value)}
                 placeholder="Enter your email"
                 aria-label="Email for the mailing list"
                 className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-body"
               />
-              <button type="submit" aria-label="Join the mailing list" className="grid size-10 cursor-pointer place-items-center text-ink hover:text-brand">
+              <button
+                type="submit"
+                disabled={newsletter.sending}
+                aria-label="Join the mailing list"
+                className="grid size-10 cursor-pointer place-items-center text-ink hover:text-brand disabled:opacity-60"
+              >
                 <ArrowRight size={18} strokeWidth={1.5} />
               </button>
             </label>
-            {joined && (
+            {newsletter.joined && (
               <p role="status" className="mt-2 text-sm text-brand">
                 Thanks! You joined our mailing list.
+              </p>
+            )}
+            {newsletter.error && (
+              <p role="alert" className="mt-2 text-sm text-[#b70404]">
+                {newsletter.error}
               </p>
             )}
           </form>

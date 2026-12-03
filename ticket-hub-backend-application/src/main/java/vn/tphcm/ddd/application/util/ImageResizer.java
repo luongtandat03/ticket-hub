@@ -10,8 +10,6 @@ package vn.tphcm.ddd.application.util;
  * @date: 11/25/2026
  */
 
-import org.springframework.stereotype.Component;
-
 import javax.imageio.*;
 import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
@@ -40,7 +38,8 @@ public final class ImageResizer {
                 int width = reader.getWidth(0);
                 int height = reader.getHeight(0);
 
-                // decode every n-th pixel only, so a 10,000 px photo never needs hundreds of MB of heap
+                // decode every n-th pixel only, so a 10,000 px photo never needs hundreds of MB
+                // of heap
                 ImageReadParam param = reader.getDefaultReadParam();
                 int step = Math.max(1, width / (maxWidth * 2));
                 param.setSourceSubsampling(step, step, 0, 0);
@@ -51,7 +50,8 @@ public final class ImageResizer {
                 BufferedImage target = new BufferedImage(targetWidth, targetHeight, BufferedImage.TYPE_INT_RGB);
                 Graphics2D graphics = target.createGraphics();
                 try {
-                    graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                    graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                            RenderingHints.VALUE_INTERPOLATION_BICUBIC);
                     graphics.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
                     graphics.setColor(Color.WHITE);
                     graphics.fillRect(0, 0, targetWidth, targetHeight);

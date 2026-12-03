@@ -26,15 +26,21 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
-@SuppressWarnings({"unchecked", "rawtypes"})
+@SuppressWarnings({ "unchecked" })
 class StockOrderCacheServiceTest {
-    @Mock TicketDetailCacheService ticketDetailCacheService;
-    @Mock RedisInfrastructureService redisInfrastructureService;
-    @Mock RedisTemplate<String, Object> redisTemplate;
-    @Mock ValueOperations<String, Object> valueOps;
-    @Mock TicketDetailDomainService ticketDetailDomainService;
+    @Mock
+    TicketDetailCacheService ticketDetailCacheService;
+    @Mock
+    RedisInfrastructureService redisInfrastructureService;
+    @Mock
+    RedisTemplate<String, Object> redisTemplate;
+    @Mock
+    ValueOperations<String, Object> valueOps;
+    @Mock
+    TicketDetailDomainService ticketDetailDomainService;
 
-    @InjectMocks StockOrderCacheService service;
+    @InjectMocks
+    StockOrderCacheService service;
 
     @BeforeEach
     void setUp() {

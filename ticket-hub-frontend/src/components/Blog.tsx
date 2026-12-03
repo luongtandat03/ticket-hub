@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
-import { news, type NewsItem } from "../data/landing";
+import type { PostSummary } from "../features/blog/api";
 import PostCard from "./PostCard";
 import { useCarousel } from "./useCarousel";
 
@@ -9,7 +9,7 @@ const VISIBLE = 3;
 const arrow = "grid size-[22px] cursor-pointer place-items-center rounded-full border disabled:cursor-default";
 
 /** News cards with prev/next and a scroll indicator (home page, "Popular Posts"). */
-export default function Blog({ posts = news }: { posts?: NewsItem[] }) {
+export default function Blog({ posts }: { posts: PostSummary[] }) {
   const { ref, prev, next } = useCarousel(posts.length, false);
   const [progress, setProgress] = useState(0);
 
@@ -25,7 +25,7 @@ export default function Blog({ posts = news }: { posts?: NewsItem[] }) {
       <div ref={ref} onScroll={onScroll} className="hide-scrollbar overflow-x-auto">
         <div className="flex w-max gap-4">
           {posts.map((post) => (
-            <PostCard key={post.id} post={post} />
+            <PostCard key={post.slug} post={post} />
           ))}
         </div>
       </div>

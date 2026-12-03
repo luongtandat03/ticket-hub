@@ -1,8 +1,11 @@
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Link } from "react-router-dom";
 import { z } from "zod";
 import TextField from "../../../components/form/TextField";
+import { errorMessage } from "../../../lib/api";
+import { checkDiscount, type DiscountQuote } from "../api";
 import { money } from "../cart";
 
 const paymentSchema = z
@@ -11,34 +14,55 @@ const paymentSchema = z
     agree: z.boolean(),
   })
   .superRefine((values, ctx) => {
-    const fail = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
-    if (!values.agree) fail("agree", "Please accept the Privacy Policy");
-    // shortcut: the backend has no discount codes yet, so every code is refused
-    if (values.discountCode.trim()) fail("discountCode", "This code is not valid");
+    if (!values.agree) ctx.addIssue({ code: "custom", path: ["agree"], message: "Please accept the Privacy Policy" });
   });
 
 type PaymentValues = z.infer<typeof paymentSchema>;
 
 interface Props {
   total: number;
-  /** books the seats and leaves for VNPay; the button stays disabled until it settles */
-  onPay: () => Promise<void>;
+  /** books the seats and leaves for VNPay with the discount code, if any; the button stays disabled until it settles */
+  onPay: (discountCode?: string) => Promise<void>;
   error?: string;
 }
 
 /** "Payment Details" column of the checkout. The card is entered on VNPay's page, never here. */
 export default function PaymentForm({ total, onPay, error }: Props) {
+  const [quote, setQuote] = useState<DiscountQuote>();
   const {
     register: field,
     handleSubmit,
+    getValues,
+    setError,
+    clearErrors,
     formState: { errors, isSubmitting },
   } = useForm<PaymentValues>({
     resolver: zodResolver(paymentSchema),
     defaultValues: { discountCode: "", agree: false },
   });
 
+  /** asks the backend what the code takes off; a refused code becomes the field's error */
+  const checkCode = async () => {
+    const code = getValues("discountCode").trim();
+    setQuote(undefined);
+    clearErrors("discountCode");
+    if (!code) return true;
+    try {
+      setQuote(await checkDiscount(code, total));
+      return true;
+    } catch (err) {
+      setError("discountCode", { message: errorMessage(err) });
+      return false;
+    }
+  };
+
+  const pay = async ({ discountCode }: PaymentValues) => {
+    // checked again on Pay: the code may have changed, or run out, since it was typed
+    if (await checkCode()) await onPay(discountCode.trim() || undefined);
+  };
+
   return (
-    <form onSubmit={handleSubmit(() => onPay())} noValidate className="mt-[42px]">
+    <form onSubmit={handleSubmit(pay)} noValidate className="mt-[42px]">
       <p className="border-b border-[#e6e6e6] pb-[38px] text-base text-ink">
         Payment method: <span className="font-medium">VNPay</span>
         <span className="mt-2 block text-sm text-body">
@@ -49,11 +73,16 @@ export default function PaymentForm({ total, onPay, error }: Props) {
       <div className="mt-[52px] flex flex-col gap-[30px]">
         <TextField
           label="Discount Code"
-          {...field("discountCode")}
+          {...field("discountCode", { onBlur: checkCode })}
           placeholder="Enter discount code"
           error={errors.discountCode?.message}
         />
       </div>
+      {quote && (
+        <p role="status" className="mt-2 text-sm text-brand">
+          {quote.code}: {quote.percentOff}% off, you save {money(quote.discount)}
+        </p>
+      )}
 
       <label className="mt-[70px] flex cursor-pointer items-center gap-2.5 text-base text-ink">
         <input type="checkbox" {...field("agree")} className="size-5 accent-brand" />
@@ -79,7 +108,7 @@ export default function PaymentForm({ total, onPay, error }: Props) {
         disabled={isSubmitting}
         className="mt-[18px] h-[52px] w-full cursor-pointer rounded-xl bg-brand text-sm text-white hover:bg-[#1f2173] disabled:opacity-60"
       >
-        {isSubmitting ? "Opening VNPay..." : `Pay ${money(total)}`}
+        {isSubmitting ? "Opening VNPay..." : `Pay ${money(quote?.total ?? total)}`}
       </button>
     </form>
   );

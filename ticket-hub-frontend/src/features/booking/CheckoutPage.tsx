@@ -37,13 +37,13 @@ export default function CheckoutPage() {
     );
   }
 
-  const pay = async () => {
+  const pay = async (discountCode?: string) => {
     setError(undefined);
     try {
       // the hold becomes an order once; paying again after an error reuses that order
       const number = orderNumber ?? (await bookHold(holdId)).orderNumber;
       cart.setOrder(number);
-      const url = await createPayment(number);
+      const url = await createPayment(number, discountCode);
       // the payment result page reads it when VNPay sends the buyer back
       sessionStorage.setItem("paying-order", number);
       cart.clear();
